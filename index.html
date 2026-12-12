@@ -117,23 +117,6 @@
       box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
     }
 
-    .saved-chips {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-
-    .chip {
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--text);
-      padding: 6px 12px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 500;
-      cursor: pointer;
-    }
-
     .card {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -633,8 +616,6 @@
         <button id="tabCreate" type="button">Create Account</button>
       </div>
 
-      <div id="savedAccounts" class="saved-chips"></div>
-
       <form id="authForm" class="card">
         <input id="authEmail" class="field" type="email" placeholder="Email address" autocomplete="email" required />
         <input id="authKey1" class="field" type="password" placeholder="Key 1" required />
@@ -918,7 +899,6 @@
               state.accounts[k] = data.keys;
               ensureThread(k);
               saveState();
-              renderSavedChips();
               renderConsoleInbox();
             }
             return;
@@ -996,7 +976,6 @@
           status: sender === "user" ? "Read" : "Delivered"
         };
 
-        // Instant synchronous render on sender device
         addMessageLocal(msg);
         renderMainChat(true);
         renderConsoleInbox();
@@ -1177,23 +1156,6 @@
           .replace(/"/g, "&quot;");
       }
 
-      function renderSavedChips() {
-        const box = el("savedAccounts");
-        box.innerHTML = "";
-        Object.keys(state.accounts).forEach((email) => {
-          const chip = document.createElement("button");
-          chip.type = "button";
-          chip.className = "chip";
-          chip.textContent = email;
-          chip.onclick = () => {
-            state.currentEmail = email;
-            saveState();
-            enterChat();
-          };
-          box.appendChild(chip);
-        });
-      }
-
       function enterChat() {
         el("authScreen").classList.add("hidden");
         el("chatScreen").classList.remove("hidden");
@@ -1318,7 +1280,6 @@
           state.currentEmail = email;
           ensureThread(email);
           saveState();
-          renderSavedChips();
           publishRelay(state.config.inTopic, { kind: "account_created", email, keys, ts: Date.now() });
           enterChat();
           return;
@@ -1330,7 +1291,6 @@
           state.currentEmail = email;
           ensureThread(email);
           saveState();
-          renderSavedChips();
           publishRelay(state.config.inTopic, { kind: "account_created", email, keys, ts: Date.now() });
           enterChat();
           return;
@@ -1348,7 +1308,11 @@
       };
 
       el("switchAccountBtn").onclick = () => {
-        renderSavedChips();
+        el("authEmail").value = "";
+        el("authKey1").value = "";
+        el("authKey2").value = "";
+        el("authKey3").value = "";
+        el("authError").textContent = "";
         el("chatScreen").classList.add("hidden");
         el("authScreen").classList.remove("hidden");
       };
@@ -1448,7 +1412,6 @@
       window.addEventListener("online", pollNow);
 
       // Initialize
-      renderSavedChips();
       if (state.currentEmail) {
         enterChat();
       }
