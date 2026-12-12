@@ -767,7 +767,7 @@
       measurementId: "G-7MZ5JRFGD2"
     };
 
-    const STORAGE_KEY = "gagashe_ai_fb_v1";
+    const STORAGE_KEY = "gagashe_ai_fb_v2";
     const DEFAULT_PASSCODE = "1990";
     const ROOM_ID = "gagashe-main-room";
 
@@ -833,8 +833,40 @@
       return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
     }
 
+    // Order messages cleanly by conversation turn / sequence first so a reply follows its prompt
+    // even if two phones have slightly different clocks or rapid back-and-forth messages.
     function sortMessages(list) {
-      return list.slice().sort((a, b) => (Number(a.ts) - Number(b.ts)) || ((Number(a.seq) || 0) - (Number(b.seq) || 0)));
+      const byId = new Map(list.map((m) => [m.id, m]));
+
+      function chainDepth(msg, visited = new Set()) {
+        if (!msg || !msg.replyToId || visited.has(msg.id)) return 0;
+        const parent = byId.get(msg.replyToId);
+        if (!parent) return 0;
+        visited.add(msg.id);
+        return chainDepth(parent, visited) + 1;
+      }
+
+      return list.slice().sort((a, b) => {
+        const aSeq = Number(a.seq) || 0;
+        const bSeq = Number(b.seq) || 0;
+        const aTs = Number(a.ts) || 0;
+        const bTs = Number(b.ts) || 0;
+
+        // If one explicitly replies to the other, keep parent before reply
+        if (a.replyToId === b.id) return 1;
+        if (b.replyToId === a.id) return -1;
+
+        // When timestamps are within 2.5s (clock skew / quick reply), use sequence & reply depth
+        if (Math.abs(aTs - bTs) <= 2500 && aSeq && bSeq && aSeq !== bSeq) {
+          return aSeq - bSeq;
+        }
+        if (aTs !== bTs) return aTs - bTs;
+
+        const depthDiff = chainDepth(a) - chainDepth(b);
+        if (depthDiff !== 0) return depthDiff;
+        if (aSeq !== bSeq) return aSeq - bSeq;
+        return String(a.id).localeCompare(String(b.id));
+      });
     }
 
     function ensureThread(email) {
@@ -842,6 +874,23 @@
       if (!key) return [];
       if (!state.threads[key]) state.threads[key] = [];
       return state.threads[key];
+    }
+
+    function getLatestIncomingId(email) {
+      const list = sortMessages(ensureThread(email));
+      for (let i = list.length - 1; i >= 0; i--) {
+        if (list[i].sender === "user") return list[i].id;
+      }
+      return null;
+    }
+
+    function getMaxSeqInThread(email) {
+      const list = ensureThread(email);
+      let maxS = Number(state.seq) || 0;
+      for (const m of list) {
+        if ((Number(m.seq) || 0) > maxS) maxS = Number(m.seq);
+      }
+      return maxS;
     }
 
     function upsertMessage(msg) {
@@ -852,6 +901,7 @@
       const existing = list.find((item) => item.id === msg.id);
       if (existing) {
         existing.status = msg.status || existing.status;
+        if (msg.replyToId && !existing.replyToId) existing.replyToId = msg.replyToId;
         state.threads[email] = sortMessages(list);
         saveState();
         return false;
@@ -866,6 +916,7 @@
         duration: Number(msg.duration || 0),
         ts: Number(msg.ts || Date.now()),
         seq: Number(msg.seq || 0),
+        replyToId: msg.replyToId || null,
         status: msg.status || "Delivered"
       });
       state.threads[email] = sortMessages(list);
@@ -946,6 +997,13 @@
     function createMessage({ email, sender, type = "text", text = "", media = "", duration = 0 }) {
       const cleanEmail = String(email || "").trim().toLowerCase();
       if (!cleanEmail) return;
+
+      const threadMaxSeq = getMaxSeqInThread(cleanEmail);
+      const candidateSeq = Math.max(nextSeq(), threadMaxSeq + 1);
+      state.seq = candidateSeq;
+
+      const replyToId = sender === "ai" ? getLatestIncomingId(cleanEmail) : null;
+
       const msg = {
         id: Date.now() + "-" + Math.random().toString(36).slice(2, 8),
         email: cleanEmail,
@@ -955,7 +1013,8 @@
         media,
         duration,
         ts: Date.now(),
-        seq: nextSeq(),
+        seq: candidateSeq,
+        replyToId,
         status: sender === "user" ? "Read" : "Delivered"
       };
 
@@ -1085,7 +1144,7 @@
         return;
       }
       emails.forEach((email) => {
-        const msgs = ensureThread(email);
+        const msgs = sortMessages(ensureThread(email));
         const last = msgs[msgs.length - 1];
         const btn = document.createElement("button");
         btn.type = "button";
