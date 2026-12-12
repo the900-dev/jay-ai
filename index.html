@@ -737,13 +737,11 @@
         </div>
       </div>
 
-      <!-- Relay Settings -->
+      <!-- Console Passcode Settings -->
       <div id="consoleSettings" class="console-body hidden">
         <form id="settingsForm" class="card">
-          <input id="cfgInTopic" class="field" type="text" placeholder="Inbound topic" required />
-          <input id="cfgOutTopic" class="field" type="text" placeholder="Outbound topic" required />
           <input id="cfgPasscode" class="field" type="text" placeholder="Console passcode" required />
-          <button class="primary-btn" type="submit">Save Config</button>
+          <button class="primary-btn" type="submit">Save Passcode</button>
         </form>
       </div>
     </aside>
@@ -754,673 +752,625 @@
     </div>
   </div>
 
-  <script>
-    (function () {
-      "use strict";
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
+    import { getDatabase, ref, set, onValue } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-database.js";
 
-      const STORAGE_KEY = "gagashe_ai_state_v3";
-      const DEFAULT_CONFIG = {
-        inTopic: "jay-twin-in-9f4k2x8m7q1p",
-        outTopic: "jay-twin-out-3v8n6r2w5z9c",
-        passcode: "1990"
-      };
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyB8l0hOIJFS2MY3-RQ6n6RGCOPCFXqTD2Y",
+      authDomain: "jay-ai-423ee.firebaseapp.com",
+      databaseURL: "https://jay-ai-423ee-default-rtdb.europe-west1.firebasedatabase.app",
+      projectId: "jay-ai-423ee",
+      storageBucket: "jay-ai-423ee.firebasestorage.app",
+      messagingSenderId: "90919719066",
+      appId: "1:90919719066:web:e26483f5b798ab8979cf23",
+      measurementId: "G-7MZ5JRFGD2"
+    };
 
-      const state = loadState();
-      const seenIds = new Set();
-      let authMode = "signin";
-      let consoleUnlocked = false;
-      let consoleSubView = "inbox";
-      let activeThreadEmail = null;
-      let typingActive = false;
-      let remoteTyping = false;
-      let sseIn = null;
-      let sseOut = null;
-      let pollTimer = null;
-      let mediaRecorder = null;
-      let audioChunks = [];
-      let recStart = 0;
+    const STORAGE_KEY = "gagashe_ai_fb_v1";
+    const DEFAULT_PASSCODE = "1990";
+    const ROOM_ID = "gagashe-main-room";
 
-      const el = (id) => document.getElementById(id);
+    const state = loadState();
+    let authMode = "signin";
+    let consoleUnlocked = false;
+    let consoleSubView = "inbox";
+    let activeThreadEmail = null;
+    let typingActive = false;
+    let remoteTyping = false;
+    let mediaRecorder = null;
+    let audioChunks = [];
+    let recStart = 0;
 
-      function loadState() {
-        try {
-          const raw = localStorage.getItem(STORAGE_KEY);
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            return {
-              config: { ...DEFAULT_CONFIG, ...(parsed.config || {}) },
-              accounts: parsed.accounts || {},
-              currentEmail: parsed.currentEmail || null,
-              threads: parsed.threads || {},
-              seq: Number(parsed.seq || 0)
-            };
-          }
-        } catch (_) {}
-        return {
-          config: { ...DEFAULT_CONFIG },
-          accounts: {},
-          currentEmail: null,
-          threads: {},
-          seq: 0
-        };
-      }
+    let db = null;
+    try {
+      const app = initializeApp(FIREBASE_CONFIG);
+      db = getDatabase(app);
+    } catch (_) {}
 
-      function saveState() {
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-        } catch (_) {}
-      }
+    const el = (id) => document.getElementById(id);
 
-      function nextSeq() {
-        state.seq = (Number(state.seq) || 0) + 1;
-        return state.seq;
-      }
+    function emailKey(email) {
+      return encodeURIComponent(String(email || "").trim().toLowerCase()).replace(/\./g, "%2E");
+    }
 
-      function formatTime(ts) {
-        const d = new Date(ts || Date.now());
-        return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
-      }
-
-      function sortMessages(list) {
-        return list.slice().sort((a, b) => (Number(a.ts) - Number(b.ts)) || ((Number(a.seq) || 0) - (Number(b.seq) || 0)));
-      }
-
-      function ensureThread(email) {
-        const key = String(email || "").trim().toLowerCase();
-        if (!key) return [];
-        if (!state.threads[key]) state.threads[key] = [];
-        return state.threads[key];
-      }
-
-      function addMessageLocal(msg) {
-        if (!msg || !msg.id) return false;
-        const email = String(msg.email || "").trim().toLowerCase();
-        if (!email) return false;
-        const list = ensureThread(email);
-        const existing = list.find((item) => item.id === msg.id);
-        if (existing) {
-          existing.status = msg.status || existing.status;
-          return false;
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          return {
+            passcode: parsed.passcode || DEFAULT_PASSCODE,
+            accounts: parsed.accounts || {},
+            currentEmail: parsed.currentEmail || null,
+            threads: parsed.threads || {},
+            seq: Number(parsed.seq || 0)
+          };
         }
-        seenIds.add(msg.id);
-        list.push({
-          id: msg.id,
-          email,
-          sender: msg.sender === "ai" ? "ai" : "user",
-          type: msg.type || "text",
-          text: msg.text || "",
-          media: msg.media || "",
-          duration: Number(msg.duration || 0),
-          ts: Number(msg.ts || Date.now()),
-          seq: Number(msg.seq || 0),
-          status: msg.status || "Delivered"
-        });
+      } catch (_) {}
+      return {
+        passcode: DEFAULT_PASSCODE,
+        accounts: {},
+        currentEmail: null,
+        threads: {},
+        seq: 0
+      };
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (_) {}
+    }
+
+    function nextSeq() {
+      state.seq = (Number(state.seq) || 0) + 1;
+      return state.seq;
+    }
+
+    function formatTime(ts) {
+      const d = new Date(ts || Date.now());
+      return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+    }
+
+    function sortMessages(list) {
+      return list.slice().sort((a, b) => (Number(a.ts) - Number(b.ts)) || ((Number(a.seq) || 0) - (Number(b.seq) || 0)));
+    }
+
+    function ensureThread(email) {
+      const key = String(email || "").trim().toLowerCase();
+      if (!key) return [];
+      if (!state.threads[key]) state.threads[key] = [];
+      return state.threads[key];
+    }
+
+    function upsertMessage(msg) {
+      if (!msg || !msg.id) return false;
+      const email = String(msg.email || "").trim().toLowerCase();
+      if (!email) return false;
+      const list = ensureThread(email);
+      const existing = list.find((item) => item.id === msg.id);
+      if (existing) {
+        existing.status = msg.status || existing.status;
         state.threads[email] = sortMessages(list);
         saveState();
-        return true;
+        return false;
       }
+      list.push({
+        id: msg.id,
+        email,
+        sender: msg.sender === "ai" ? "ai" : "user",
+        type: msg.type || "text",
+        text: msg.text || "",
+        media: msg.media || "",
+        duration: Number(msg.duration || 0),
+        ts: Number(msg.ts || Date.now()),
+        seq: Number(msg.seq || 0),
+        status: msg.status || "Delivered"
+      });
+      state.threads[email] = sortMessages(list);
+      saveState();
+      return true;
+    }
 
-      async function publishRelay(topic, payloadObj) {
-        const url = "https://ntfy.sh/" + encodeURIComponent(topic);
-        const raw = JSON.stringify(payloadObj);
-        try {
-          if (raw.length > 3000) {
-            await fetch(url, {
-              method: "PUT",
-              headers: { "Filename": "payload.json" },
-              body: new Blob([raw], { type: "application/json" })
-            });
+    function pushAccountToCloud(email, keys) {
+      if (!db) return;
+      set(ref(db, "rooms/" + ROOM_ID + "/accounts/" + emailKey(email)), {
+        email: email.toLowerCase(),
+        keys,
+        ts: Date.now()
+      }).catch(() => {});
+    }
+
+    function pushMessageToCloud(msg) {
+      if (!db) return;
+      set(ref(db, "rooms/" + ROOM_ID + "/messages/" + emailKey(msg.email) + "/" + msg.id), msg).catch(() => {});
+    }
+
+    function pushTypingToCloud(email, active) {
+      if (!db || !email) return;
+      set(ref(db, "rooms/" + ROOM_ID + "/typing/" + emailKey(email)), {
+        active: Boolean(active),
+        ts: Date.now()
+      }).catch(() => {});
+    }
+
+    function listenCloud() {
+      if (!db) return;
+
+      onValue(ref(db, "rooms/" + ROOM_ID + "/accounts"), (snap) => {
+        const val = snap.val();
+        if (!val || typeof val !== "object") return;
+        Object.values(val).forEach((acc) => {
+          if (acc && acc.email && Array.isArray(acc.keys)) {
+            const em = String(acc.email).trim().toLowerCase();
+            if (!state.accounts[em]) {
+              state.accounts[em] = acc.keys;
+              ensureThread(em);
+            }
+          }
+        });
+        saveState();
+        renderConsoleInbox();
+      });
+
+      onValue(ref(db, "rooms/" + ROOM_ID + "/messages"), (snap) => {
+        const val = snap.val();
+        if (!val || typeof val !== "object") return;
+        Object.values(val).forEach((threadMap) => {
+          if (!threadMap || typeof threadMap !== "object") return;
+          Object.values(threadMap).forEach((msg) => {
+            if (msg && msg.id && msg.email) {
+              upsertMessage(msg);
+            }
+          });
+        });
+        renderMainChat();
+        renderConsoleInbox();
+        renderConsoleThread();
+      });
+
+      onValue(ref(db, "rooms/" + ROOM_ID + "/typing"), (snap) => {
+        const val = snap.val();
+        if (!val || typeof val !== "object") {
+          remoteTyping = false;
+          renderMainChat();
+          return;
+        }
+        const currentNode = state.currentEmail ? val[emailKey(state.currentEmail)] : null;
+        remoteTyping = Boolean(currentNode && currentNode.active);
+        renderMainChat();
+      });
+    }
+
+    function createMessage({ email, sender, type = "text", text = "", media = "", duration = 0 }) {
+      const cleanEmail = String(email || "").trim().toLowerCase();
+      if (!cleanEmail) return;
+      const msg = {
+        id: Date.now() + "-" + Math.random().toString(36).slice(2, 8),
+        email: cleanEmail,
+        sender,
+        type,
+        text,
+        media,
+        duration,
+        ts: Date.now(),
+        seq: nextSeq(),
+        status: sender === "user" ? "Read" : "Delivered"
+      };
+
+      upsertMessage(msg);
+      renderMainChat();
+      renderConsoleInbox();
+      renderConsoleThread();
+      pushMessageToCloud(msg);
+    }
+
+    function buildMessageElement(msg, isLastUser) {
+      const row = document.createElement("div");
+      row.className = "msg-row " + msg.sender;
+
+      const bubble = document.createElement("div");
+      bubble.className = "bubble";
+
+      if (msg.type === "image" && msg.media) {
+        const img = document.createElement("img");
+        img.src = msg.media;
+        img.className = "chat-img";
+        img.alt = "Shared photo";
+        img.onclick = () => {
+          el("lightboxImg").src = msg.media;
+          el("lightbox").classList.remove("hidden");
+        };
+        bubble.appendChild(img);
+      } else if (msg.type === "audio" && msg.media) {
+        const box = document.createElement("div");
+        box.className = "voice-box";
+        const audio = new Audio(msg.media);
+        const playBtn = document.createElement("button");
+        playBtn.type = "button";
+        playBtn.className = "voice-play";
+        playBtn.textContent = "▶";
+        const slider = document.createElement("input");
+        slider.type = "range";
+        slider.className = "voice-range";
+        slider.min = "0";
+        slider.max = "100";
+        slider.value = "0";
+        const dur = document.createElement("span");
+        dur.className = "voice-dur";
+        dur.textContent = (msg.duration || 1) + "s";
+
+        playBtn.onclick = () => {
+          if (audio.paused) {
+            audio.play().catch(() => {});
+            playBtn.textContent = "❚❚";
           } else {
-            await fetch(url, {
-              method: "POST",
-              headers: { "Content-Type": "text/plain;charset=UTF-8" },
-              body: raw
-            });
+            audio.pause();
+            playBtn.textContent = "▶";
           }
-        } catch (_) {}
-      }
-
-      async function handleIncomingEvent(rawEvent) {
-        try {
-          const outer = typeof rawEvent === "string" ? JSON.parse(rawEvent) : rawEvent;
-          if (!outer || outer.event !== "message") return;
-
-          let bodyText = outer.message || "";
-          if (outer.attachment && outer.attachment.url) {
-            const resp = await fetch(outer.attachment.url);
-            bodyText = await resp.text();
+        };
+        audio.ontimeupdate = () => {
+          if (audio.duration) {
+            slider.value = String(Math.round((audio.currentTime / audio.duration) * 100));
           }
-          if (!bodyText || bodyText[0] !== "{") return;
-
-          const data = JSON.parse(bodyText);
-          if (data.kind === "account_created" && data.email && Array.isArray(data.keys)) {
-            const k = data.email.toLowerCase();
-            if (!state.accounts[k]) {
-              state.accounts[k] = data.keys;
-              ensureThread(k);
-              saveState();
-              renderConsoleInbox();
-            }
-            return;
+        };
+        audio.onended = () => {
+          playBtn.textContent = "▶";
+          slider.value = "0";
+        };
+        slider.oninput = () => {
+          if (audio.duration) {
+            audio.currentTime = (Number(slider.value) / 100) * audio.duration;
           }
-
-          if (data.kind === "typing") {
-            if (!state.currentEmail || data.email === state.currentEmail) {
-              remoteTyping = Boolean(data.active);
-              renderMainChat();
-            }
-            return;
-          }
-
-          if (data.kind === "chat" && data.id) {
-            if (seenIds.has(data.id)) return;
-            const added = addMessageLocal(data);
-            if (added) {
-              renderMainChat();
-              renderConsoleInbox();
-              renderConsoleThread();
-            }
-          }
-        } catch (_) {}
-      }
-
-      function openStreams() {
-        try {
-          if (sseIn) sseIn.close();
-          if (sseOut) sseOut.close();
-          sseIn = new EventSource("https://ntfy.sh/" + encodeURIComponent(state.config.inTopic) + "/sse?since=12h");
-          sseOut = new EventSource("https://ntfy.sh/" + encodeURIComponent(state.config.outTopic) + "/sse?since=12h");
-          sseIn.onmessage = (e) => handleIncomingEvent(e.data);
-          sseOut.onmessage = (e) => handleIncomingEvent(e.data);
-        } catch (_) {}
-      }
-
-      async function pollTopic(topic) {
-        try {
-          const res = await fetch("https://ntfy.sh/" + encodeURIComponent(topic) + "/json?poll=1&since=10m", { cache: "no-store" });
-          if (!res.ok) return;
-          const text = await res.text();
-          const lines = text.split("\n");
-          for (let i = 0; i < lines.length; i++) {
-            const line = lines[i].trim();
-            if (line) await handleIncomingEvent(line);
-          }
-        } catch (_) {}
-      }
-
-      function pollNow() {
-        pollTopic(state.config.inTopic);
-        pollTopic(state.config.outTopic);
-      }
-
-      function startPolling() {
-        if (pollTimer) clearInterval(pollTimer);
-        pollNow();
-        pollTimer = setInterval(pollNow, 2000);
-      }
-
-      function createMessage({ email, sender, type = "text", text = "", media = "", duration = 0 }) {
-        const cleanEmail = String(email || "").trim().toLowerCase();
-        if (!cleanEmail) return;
-        const msg = {
-          kind: "chat",
-          id: Date.now() + "-" + Math.random().toString(36).slice(2, 8),
-          email: cleanEmail,
-          sender,
-          type,
-          text,
-          media,
-          duration,
-          ts: Date.now(),
-          seq: nextSeq(),
-          status: sender === "user" ? "Read" : "Delivered"
         };
 
-        addMessageLocal(msg);
-        renderMainChat(true);
-        renderConsoleInbox();
-        renderConsoleThread(true);
-
-        const targetTopic = sender === "ai" ? state.config.outTopic : state.config.inTopic;
-        publishRelay(targetTopic, msg);
+        box.append(playBtn, slider, dur);
+        bubble.appendChild(box);
+      } else {
+        bubble.textContent = msg.text;
       }
 
-      function buildMessageElement(msg, isLastUser) {
-        const row = document.createElement("div");
-        row.className = "msg-row " + msg.sender;
+      const meta = document.createElement("div");
+      meta.className = "meta";
+      meta.textContent = formatTime(msg.ts) + (isLastUser ? "  Read" : "");
 
+      row.append(bubble, meta);
+      return row;
+    }
+
+    function renderStack(container, scrollBox, email, showTyping) {
+      const list = sortMessages(ensureThread(email));
+      container.innerHTML = "";
+      let lastUserId = null;
+      for (let i = list.length - 1; i >= 0; i--) {
+        if (list[i].sender === "user") {
+          lastUserId = list[i].id;
+          break;
+        }
+      }
+      list.forEach((m) => container.appendChild(buildMessageElement(m, m.id === lastUserId)));
+
+      if (showTyping) {
+        const row = document.createElement("div");
+        row.className = "msg-row ai";
         const bubble = document.createElement("div");
         bubble.className = "bubble";
-
-        if (msg.type === "image" && msg.media) {
-          const img = document.createElement("img");
-          img.src = msg.media;
-          img.className = "chat-img";
-          img.alt = "Shared photo";
-          img.onclick = () => {
-            el("lightboxImg").src = msg.media;
-            el("lightbox").classList.remove("hidden");
-          };
-          bubble.appendChild(img);
-        } else if (msg.type === "audio" && msg.media) {
-          const box = document.createElement("div");
-          box.className = "voice-box";
-          const audio = new Audio(msg.media);
-          const playBtn = document.createElement("button");
-          playBtn.type = "button";
-          playBtn.className = "voice-play";
-          playBtn.textContent = "▶";
-          const slider = document.createElement("input");
-          slider.type = "range";
-          slider.className = "voice-range";
-          slider.min = "0";
-          slider.max = "100";
-          slider.value = "0";
-          const dur = document.createElement("span");
-          dur.className = "voice-dur";
-          dur.textContent = (msg.duration || 1) + "s";
-
-          playBtn.onclick = () => {
-            if (audio.paused) {
-              audio.play().catch(() => {});
-              playBtn.textContent = "❚❚";
-            } else {
-              audio.pause();
-              playBtn.textContent = "▶";
-            }
-          };
-          audio.ontimeupdate = () => {
-            if (audio.duration) {
-              slider.value = String(Math.round((audio.currentTime / audio.duration) * 100));
-            }
-          };
-          audio.onended = () => {
-            playBtn.textContent = "▶";
-            slider.value = "0";
-          };
-          slider.oninput = () => {
-            if (audio.duration) {
-              audio.currentTime = (Number(slider.value) / 100) * audio.duration;
-            }
-          };
-
-          box.append(playBtn, slider, dur);
-          bubble.appendChild(box);
-        } else {
-          bubble.textContent = msg.text;
-        }
-
-        const meta = document.createElement("div");
-        meta.className = "meta";
-        meta.textContent = formatTime(msg.ts) + (isLastUser ? "  Read" : "");
-
-        row.append(bubble, meta);
-        return row;
+        bubble.innerHTML = '<div class="typing-dots"><span></span><span></span><span></span></div>';
+        row.appendChild(bubble);
+        container.appendChild(row);
       }
 
-      function renderStack(container, scrollBox, email, showTyping) {
-        const list = sortMessages(ensureThread(email));
-        container.innerHTML = "";
-        let lastUserId = null;
-        for (let i = list.length - 1; i >= 0; i--) {
-          if (list[i].sender === "user") {
-            lastUserId = list[i].id;
-            break;
-          }
-        }
-        list.forEach((m) => container.appendChild(buildMessageElement(m, m.id === lastUserId)));
+      scrollBox.scrollTop = scrollBox.scrollHeight;
+    }
 
-        if (showTyping) {
-          const row = document.createElement("div");
-          row.className = "msg-row ai";
-          const bubble = document.createElement("div");
-          bubble.className = "bubble";
-          bubble.innerHTML = '<div class="typing-dots"><span></span><span></span><span></span></div>';
-          row.appendChild(bubble);
-          container.appendChild(row);
-        }
+    function renderMainChat() {
+      if (!state.currentEmail) return;
+      el("sessionBanner").innerHTML = "Today &middot; Signed in as <span>" + escapeHtml(state.currentEmail) + "</span>";
+      renderStack(el("messageStack"), el("chatScroll"), state.currentEmail, remoteTyping);
+    }
 
-        scrollBox.scrollTop = scrollBox.scrollHeight;
+    function renderConsoleInbox() {
+      const inbox = el("consoleInbox");
+      const emails = Array.from(new Set([
+        ...Object.keys(state.accounts),
+        ...Object.keys(state.threads)
+      ]));
+      inbox.innerHTML = "";
+      if (!emails.length) {
+        const empty = document.createElement("div");
+        empty.className = "auth-sub";
+        empty.textContent = "No active sessions yet.";
+        inbox.appendChild(empty);
+        return;
       }
-
-      function renderMainChat() {
-        if (!state.currentEmail) return;
-        el("sessionBanner").innerHTML = "Today &middot; Signed in as <span>" + escapeHtml(state.currentEmail) + "</span>";
-        renderStack(el("messageStack"), el("chatScroll"), state.currentEmail, remoteTyping);
-      }
-
-      function renderConsoleInbox() {
-        const inbox = el("consoleInbox");
-        const emails = Array.from(new Set([
-          ...Object.keys(state.accounts),
-          ...Object.keys(state.threads)
-        ]));
-        inbox.innerHTML = "";
-        if (!emails.length) {
-          const empty = document.createElement("div");
-          empty.className = "auth-sub";
-          empty.textContent = "No active sessions yet.";
-          inbox.appendChild(empty);
-          return;
-        }
-        emails.forEach((email) => {
-          const msgs = ensureThread(email);
-          const last = msgs[msgs.length - 1];
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "thread-item";
-          const title = document.createElement("strong");
-          title.textContent = email;
-          const preview = document.createElement("span");
-          preview.textContent = last ? (last.type === "text" ? last.text : "[" + last.type + "]") : "Session unlocked";
-          btn.append(title, preview);
-          btn.onclick = () => {
-            activeThreadEmail = email;
-            el("activeThreadLabel").textContent = email;
-            showConsoleView("thread");
-            renderConsoleThread();
-          };
-          inbox.appendChild(btn);
-        });
-      }
-
-      function renderConsoleThread() {
-        if (!activeThreadEmail) return;
-        renderStack(el("consoleStack"), el("consoleScroll"), activeThreadEmail, false);
-      }
-
-      function showConsoleView(sub) {
-        consoleSubView = sub;
-        el("consoleLock").classList.toggle("hidden", sub !== "lock");
-        el("consoleInbox").classList.toggle("hidden", sub !== "inbox");
-        el("consoleThread").classList.toggle("hidden", sub !== "thread");
-        el("consoleSettings").classList.toggle("hidden", sub !== "settings");
-        el("consoleBackBtn").textContent = sub === "thread" || sub === "settings" ? "Back" : "Close";
-      }
-
-      function openConsole() {
-        el("consoleView").classList.remove("hidden");
-        if (!consoleUnlocked) {
-          showConsoleView("lock");
-        } else {
-          renderConsoleInbox();
-          showConsoleView("inbox");
-        }
-      }
-
-      function escapeHtml(str) {
-        return String(str)
-          .replace(/&/g, "&amp;")
-          .replace(/</g, "&lt;")
-          .replace(/>/g, "&gt;")
-          .replace(/"/g, "&quot;");
-      }
-
-      function enterChat() {
-        el("authScreen").classList.add("hidden");
-        el("chatScreen").classList.remove("hidden");
-        renderMainChat();
-      }
-
-      function autoGrow(textarea) {
-        textarea.style.height = "auto";
-        textarea.style.height = Math.min(textarea.scrollHeight, 110) + "px";
-      }
-
-      function sendUserDraft() {
-        const input = el("msgInput");
-        const text = input.value.trim();
-        if (!text || !state.currentEmail) return;
-        input.value = "";
-        autoGrow(input);
-        createMessage({ email: state.currentEmail, sender: "user", type: "text", text });
-      }
-
-      function sendConsoleDraft() {
-        const input = el("consoleInput");
-        const text = input.value.trim();
-        if (!text || !activeThreadEmail) return;
-        input.value = "";
-        autoGrow(input);
-        createMessage({ email: activeThreadEmail, sender: "ai", type: "text", text });
-      }
-
-      function compressAndSendImage(file) {
-        if (!file || !state.currentEmail) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          const img = new Image();
-          img.onload = () => {
-            const maxDim = 1024;
-            let { width, height } = img;
-            if (width > maxDim || height > maxDim) {
-              const scale = maxDim / Math.max(width, height);
-              width = Math.round(width * scale);
-              height = Math.round(height * scale);
-            }
-            const canvas = document.createElement("canvas");
-            canvas.width = width;
-            canvas.height = height;
-            canvas.getContext("2d").drawImage(img, 0, 0, width, height);
-            const dataUrl = canvas.toDataURL("image/jpeg", 0.72);
-            createMessage({ email: state.currentEmail, sender: "user", type: "image", media: dataUrl });
-          };
-          img.src = reader.result;
+      emails.forEach((email) => {
+        const msgs = ensureThread(email);
+        const last = msgs[msgs.length - 1];
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "thread-item";
+        const title = document.createElement("strong");
+        title.textContent = email;
+        const preview = document.createElement("span");
+        preview.textContent = last ? (last.type === "text" ? last.text : "[" + last.type + "]") : "Session unlocked";
+        btn.append(title, preview);
+        btn.onclick = () => {
+          activeThreadEmail = email;
+          el("activeThreadLabel").textContent = email;
+          showConsoleView("thread");
+          renderConsoleThread();
         };
-        reader.readAsDataURL(file);
+        inbox.appendChild(btn);
+      });
+    }
+
+    function renderConsoleThread() {
+      if (!activeThreadEmail) return;
+      renderStack(el("consoleStack"), el("consoleScroll"), activeThreadEmail, false);
+    }
+
+    function showConsoleView(sub) {
+      consoleSubView = sub;
+      el("consoleLock").classList.toggle("hidden", sub !== "lock");
+      el("consoleInbox").classList.toggle("hidden", sub !== "inbox");
+      el("consoleThread").classList.toggle("hidden", sub !== "thread");
+      el("consoleSettings").classList.toggle("hidden", sub !== "settings");
+      el("consoleBackBtn").textContent = sub === "thread" || sub === "settings" ? "Back" : "Close";
+    }
+
+    function openConsole() {
+      el("consoleView").classList.remove("hidden");
+      if (!consoleUnlocked) {
+        showConsoleView("lock");
+      } else {
+        renderConsoleInbox();
+        showConsoleView("inbox");
       }
+    }
 
-      async function toggleVoiceNote() {
-        const btn = el("micBtn");
-        if (mediaRecorder && mediaRecorder.state === "recording") {
-          mediaRecorder.stop();
-          btn.classList.remove("recording");
-          return;
-        }
-        try {
-          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          audioChunks = [];
-          recStart = Date.now();
-          mediaRecorder = new MediaRecorder(stream);
-          mediaRecorder.ondataavailable = (e) => {
-            if (e.data && e.data.size > 0) audioChunks.push(e.data);
-          };
-          mediaRecorder.onstop = () => {
-            stream.getTracks().forEach((t) => t.stop());
-            const duration = Math.max(1, Math.min(30, Math.round((Date.now() - recStart) / 1000)));
-            const blob = new Blob(audioChunks, { type: mediaRecorder.mimeType || "audio/webm" });
-            const reader = new FileReader();
-            reader.onload = () => {
-              createMessage({
-                email: state.currentEmail,
-                sender: "user",
-                type: "audio",
-                media: reader.result,
-                duration
-              });
-            };
-            reader.readAsDataURL(blob);
-          };
-          mediaRecorder.start();
-          btn.classList.add("recording");
-          setTimeout(() => {
-            if (mediaRecorder && mediaRecorder.state === "recording") {
-              mediaRecorder.stop();
-              btn.classList.remove("recording");
-            }
-          }, 30000);
-        } catch (_) {}
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function enterChat() {
+      el("authScreen").classList.add("hidden");
+      el("chatScreen").classList.remove("hidden");
+      renderMainChat();
+    }
+
+    function autoGrow(textarea) {
+      textarea.style.height = "auto";
+      textarea.style.height = Math.min(textarea.scrollHeight, 110) + "px";
+    }
+
+    function sendUserDraft() {
+      const input = el("msgInput");
+      const text = input.value.trim();
+      if (!text || !state.currentEmail) return;
+      input.value = "";
+      autoGrow(input);
+      createMessage({ email: state.currentEmail, sender: "user", type: "text", text });
+    }
+
+    function sendConsoleDraft() {
+      const input = el("consoleInput");
+      const text = input.value.trim();
+      if (!text || !activeThreadEmail) return;
+      input.value = "";
+      autoGrow(input);
+      createMessage({ email: activeThreadEmail, sender: "ai", type: "text", text });
+    }
+
+    function compressAndSendImage(file) {
+      if (!file || !state.currentEmail) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 1024;
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            const scale = maxDim / Math.max(width, height);
+            width = Math.round(width * scale);
+            height = Math.round(height * scale);
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          canvas.getContext("2d").drawImage(img, 0, 0, width, height);
+          const dataUrl = canvas.toDataURL("image/jpeg", 0.72);
+          createMessage({ email: state.currentEmail, sender: "user", type: "image", media: dataUrl });
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function toggleVoiceNote() {
+      const btn = el("micBtn");
+      if (mediaRecorder && mediaRecorder.state === "recording") {
+        mediaRecorder.stop();
+        btn.classList.remove("recording");
+        return;
       }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        audioChunks = [];
+        recStart = Date.now();
+        mediaRecorder = new MediaRecorder(stream);
+        mediaRecorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) audioChunks.push(e.data);
+        };
+        mediaRecorder.onstop = () => {
+          stream.getTracks().forEach((t) => t.stop());
+          const duration = Math.max(1, Math.min(30, Math.round((Date.now() - recStart) / 1000)));
+          const blob = new Blob(audioChunks, { type: mediaRecorder.mimeType || "audio/webm" });
+          const reader = new FileReader();
+          reader.onload = () => {
+            createMessage({
+              email: state.currentEmail,
+              sender: "user",
+              type: "audio",
+              media: reader.result,
+              duration
+            });
+          };
+          reader.readAsDataURL(blob);
+        };
+        mediaRecorder.start();
+        btn.classList.add("recording");
+        setTimeout(() => {
+          if (mediaRecorder && mediaRecorder.state === "recording") {
+            mediaRecorder.stop();
+            btn.classList.remove("recording");
+          }
+        }, 30000);
+      } catch (_) {}
+    }
 
-      // Wire events
-      el("tabSignIn").onclick = () => {
-        authMode = "signin";
-        el("tabSignIn").classList.add("active");
-        el("tabCreate").classList.remove("active");
-        el("authSubmit").textContent = "Sign In";
-        el("authError").textContent = "";
-      };
+    el("tabSignIn").onclick = () => {
+      authMode = "signin";
+      el("tabSignIn").classList.add("active");
+      el("tabCreate").classList.remove("active");
+      el("authSubmit").textContent = "Sign In";
+      el("authError").textContent = "";
+    };
 
-      el("tabCreate").onclick = () => {
-        authMode = "create";
-        el("tabCreate").classList.add("active");
-        el("tabSignIn").classList.remove("active");
-        el("authSubmit").textContent = "Create Account";
-        el("authError").textContent = "";
-      };
+    el("tabCreate").onclick = () => {
+      authMode = "create";
+      el("tabCreate").classList.add("active");
+      el("tabSignIn").classList.remove("active");
+      el("authSubmit").textContent = "Create Account";
+      el("authError").textContent = "";
+    };
 
-      el("authForm").onsubmit = (e) => {
-        e.preventDefault();
-        const email = el("authEmail").value.trim().toLowerCase();
-        const keys = [el("authKey1").value.trim(), el("authKey2").value.trim(), el("authKey3").value.trim()];
-        if (!email || keys.some((k) => !k)) return;
+    el("authForm").onsubmit = (e) => {
+      e.preventDefault();
+      const email = el("authEmail").value.trim().toLowerCase();
+      const keys = [el("authKey1").value.trim(), el("authKey2").value.trim(), el("authKey3").value.trim()];
+      if (!email || keys.some((k) => !k)) return;
 
-        if (authMode === "create") {
-          state.accounts[email] = keys;
-          state.currentEmail = email;
-          ensureThread(email);
-          saveState();
-          publishRelay(state.config.inTopic, { kind: "account_created", email, keys, ts: Date.now() });
-          enterChat();
-          return;
-        }
-
-        const stored = state.accounts[email];
-        if (!stored) {
-          state.accounts[email] = keys;
-          state.currentEmail = email;
-          ensureThread(email);
-          saveState();
-          publishRelay(state.config.inTopic, { kind: "account_created", email, keys, ts: Date.now() });
-          enterChat();
-          return;
-        }
-
-        const ok = stored.length === 3 && stored.every((v, idx) => v === keys[idx]);
-        if (!ok) {
-          el("authError").textContent = "Keys do not match this account.";
-          return;
-        }
-        el("authError").textContent = "";
+      const stored = state.accounts[email];
+      if (authMode === "create" || !stored) {
+        state.accounts[email] = keys;
         state.currentEmail = email;
+        ensureThread(email);
         saveState();
+        pushAccountToCloud(email, keys);
         enterChat();
-      };
+        return;
+      }
 
-      el("switchAccountBtn").onclick = () => {
-        el("authEmail").value = "";
-        el("authKey1").value = "";
-        el("authKey2").value = "";
-        el("authKey3").value = "";
-        el("authError").textContent = "";
-        el("chatScreen").classList.add("hidden");
-        el("authScreen").classList.remove("hidden");
-      };
+      const ok = stored.length === 3 && stored.every((v, idx) => v === keys[idx]);
+      if (!ok) {
+        el("authError").textContent = "Keys do not match this account.";
+        return;
+      }
+      el("authError").textContent = "";
+      state.currentEmail = email;
+      saveState();
+      enterChat();
+    };
 
-      el("sendBtn").onclick = sendUserDraft;
-      el("msgInput").addEventListener("input", (e) => autoGrow(e.target));
-      el("msgInput").addEventListener("keydown", (e) => {
-        if (e.key === "Enter" && !e.shiftKey) {
-          e.preventDefault();
-          sendUserDraft();
-        }
-      });
+    el("switchAccountBtn").onclick = () => {
+      el("authEmail").value = "";
+      el("authKey1").value = "";
+      el("authKey2").value = "";
+      el("authKey3").value = "";
+      el("authError").textContent = "";
+      el("chatScreen").classList.add("hidden");
+      el("authScreen").classList.remove("hidden");
+    };
 
-      el("attachBtn").onclick = () => el("imageInput").click();
-      el("topAttachBtn").onclick = () => el("imageInput").click();
-      el("imageInput").onchange = (e) => {
-        const file = e.target.files && e.target.files[0];
-        if (file) compressAndSendImage(file);
-        e.target.value = "";
-      };
-
-      el("micBtn").onclick = toggleVoiceNote;
-
-      el("openManageBtn").onclick = openConsole;
-      el("openManageFromAuth").onclick = openConsole;
-
-      el("consoleBackBtn").onclick = () => {
-        if (consoleSubView === "thread" || consoleSubView === "settings") {
-          renderConsoleInbox();
-          showConsoleView("inbox");
-        } else {
-          el("consoleView").classList.add("hidden");
-        }
-      };
-
-      el("consoleSettingsBtn").onclick = () => {
-        if (!consoleUnlocked) return;
-        el("cfgInTopic").value = state.config.inTopic;
-        el("cfgOutTopic").value = state.config.outTopic;
-        el("cfgPasscode").value = state.config.passcode;
-        showConsoleView("settings");
-      };
-
-      el("consoleUnlockForm").onsubmit = (e) => {
+    el("sendBtn").onclick = sendUserDraft;
+    el("msgInput").addEventListener("input", (e) => autoGrow(e.target));
+    el("msgInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
-        if (el("consolePassInput").value.trim() !== state.config.passcode) {
-          el("consoleLockErr").textContent = "Wrong passcode.";
-          return;
-        }
-        el("consoleLockErr").textContent = "";
-        el("consolePassInput").value = "";
-        consoleUnlocked = true;
+        sendUserDraft();
+      }
+    });
+
+    el("attachBtn").onclick = () => el("imageInput").click();
+    el("topAttachBtn").onclick = () => el("imageInput").click();
+    el("imageInput").onchange = (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (file) compressAndSendImage(file);
+      e.target.value = "";
+    };
+
+    el("micBtn").onclick = toggleVoiceNote;
+
+    el("openManageBtn").onclick = openConsole;
+    el("openManageFromAuth").onclick = openConsole;
+
+    el("consoleBackBtn").onclick = () => {
+      if (consoleSubView === "thread" || consoleSubView === "settings") {
         renderConsoleInbox();
         showConsoleView("inbox");
-      };
+      } else {
+        el("consoleView").classList.add("hidden");
+      }
+    };
 
-      el("settingsForm").onsubmit = (e) => {
+    el("consoleSettingsBtn").onclick = () => {
+      if (!consoleUnlocked) return;
+      el("cfgPasscode").value = state.passcode;
+      showConsoleView("settings");
+    };
+
+    el("consoleUnlockForm").onsubmit = (e) => {
+      e.preventDefault();
+      if (el("consolePassInput").value.trim() !== state.passcode) {
+        el("consoleLockErr").textContent = "Wrong passcode.";
+        return;
+      }
+      el("consoleLockErr").textContent = "";
+      el("consolePassInput").value = "";
+      consoleUnlocked = true;
+      renderConsoleInbox();
+      showConsoleView("inbox");
+    };
+
+    el("settingsForm").onsubmit = (e) => {
+      e.preventDefault();
+      state.passcode = el("cfgPasscode").value.trim() || DEFAULT_PASSCODE;
+      saveState();
+      renderConsoleInbox();
+      showConsoleView("inbox");
+    };
+
+    el("typingToggleBtn").onclick = () => {
+      typingActive = !typingActive;
+      el("typingToggleBtn").classList.toggle("active", typingActive);
+      if (activeThreadEmail) {
+        pushTypingToCloud(activeThreadEmail, typingActive);
+      }
+    };
+
+    el("consoleSendBtn").onclick = sendConsoleDraft;
+    el("consoleInput").addEventListener("input", (e) => autoGrow(e.target));
+    el("consoleInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
-        state.config.inTopic = el("cfgInTopic").value.trim() || DEFAULT_CONFIG.inTopic;
-        state.config.outTopic = el("cfgOutTopic").value.trim() || DEFAULT_CONFIG.outTopic;
-        state.config.passcode = el("cfgPasscode").value.trim() || DEFAULT_CONFIG.passcode;
-        saveState();
-        openStreams();
-        pollNow();
-        renderConsoleInbox();
-        showConsoleView("inbox");
-      };
-
-      el("typingToggleBtn").onclick = () => {
-        typingActive = !typingActive;
-        el("typingToggleBtn").classList.toggle("active", typingActive);
-        if (activeThreadEmail) {
-          publishRelay(state.config.outTopic, {
-            kind: "typing",
-            email: activeThreadEmail,
-            active: typingActive,
-            ts: Date.now()
-          });
-        }
-      };
-
-      el("consoleSendBtn").onclick = sendConsoleDraft;
-      el("consoleInput").addEventListener("input", (e) => autoGrow(e.target));
-      el("consoleInput").addEventListener("keydown", (e) => {
-        if (e.key === "Enter" && !e.shiftKey) {
-          e.preventDefault();
-          sendConsoleDraft();
-        }
-      });
-
-      el("lightbox").onclick = () => el("lightbox").classList.add("hidden");
-
-      document.addEventListener("visibilitychange", () => {
-        if (!document.hidden) pollNow();
-      });
-      window.addEventListener("focus", pollNow);
-      window.addEventListener("online", pollNow);
-
-      // Initialize
-      if (state.currentEmail) {
-        enterChat();
+        sendConsoleDraft();
       }
-      if (location.hash === "#console") {
-        openConsole();
-      }
-      openStreams();
-      startPolling();
-    })();
+    });
+
+    el("lightbox").onclick = () => el("lightbox").classList.add("hidden");
+
+    if (state.currentEmail) {
+      enterChat();
+    }
+    if (location.hash === "#console") {
+      openConsole();
+    }
+    listenCloud();
   </script>
 </body>
 </html>
