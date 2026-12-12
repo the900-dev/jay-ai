@@ -79,10 +79,10 @@
   </style>
 </head>
 <body class="min-h-screen bg-obsidian text-crisp antialiased selection:bg-gold/30 selection:text-crisp overflow-x-hidden">
-  <!-- Primary Application Container -->
+  <!-- Main Application Mount -->
   <div id="app" class="min-h-screen flex flex-col"></div>
 
-  <!-- Fullscreen Image Lightbox Modal -->
+  <!-- Fullscreen Image Lightbox -->
   <div id="lightbox-modal" class="hidden fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex items-center justify-center p-4">
     <button
       type="button"
@@ -94,20 +94,27 @@
     <img id="lightbox-img" src="" alt="Expanded attachment" class="max-w-full max-h-[88vh] rounded-2xl border border-white/15 shadow-2xl object-contain" />
   </div>
 
-  <!-- Toast Container -->
+  <!-- Non-blocking Toast Stack -->
   <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
   <script>
     // =========================================================================
-    // 1. CONSTANTS, STORAGE KEYS & DEFAULT STATE
+    // 1. CONSTANTS, NTFY RELAY TOPICS & STATE
     // =========================================================================
+    const NTFY_ORIGIN = "https://ntfy.sh";
+    const IN_TOPIC = "jay-twin-in-9f4k2x8m7q1p";
+    const OUT_TOPIC = "jay-twin-out-3v8n6r2w5z9c";
+    const INLINE_JSON_LIMIT_BYTES = 3072; // 3 KB threshold before attachment upload
+    const MAX_MEDIA_BYTES = 450 * 1024;   // Clean cap so mobile uploads stay fast
+    const MAX_RECORD_SECONDS = 30;
+
     const STORAGE_KEYS = {
-      ACCOUNTS: "jay_twin_accounts_v2",
-      THREADS: "jay_twin_threads_v2",
-      MESSAGES: "jay_twin_messages_v2",
-      SESSION: "jay_twin_session_v2",
-      SETTINGS: "jay_twin_settings_v2",
-      CUSTOM_FB: "jay_twin_firebase_override_v2"
+      ACCOUNTS: "jay_twin_accounts_v3",
+      THREADS: "jay_twin_threads_v3",
+      MESSAGES: "jay_twin_messages_v3",
+      SEEN_EVENTS: "jay_twin_seen_events_v3",
+      SESSION: "jay_twin_session_v3",
+      SETTINGS: "jay_twin_settings_v3"
     };
 
     const PROCESSING_PHRASES = [
@@ -118,13 +125,14 @@
 
     const DEFAULT_SETTINGS = {
       consolePasscode: "1990",
+      inTopic: IN_TOPIC,
+      outTopic: OUT_TOPIC,
       updatedAt: 0
     };
 
-    const appId = typeof __app_id !== "undefined" ? __app_id : "jay-twin-v24";
-    const broadcastChannel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("jay_twin_sync_v2") : null;
+    const WAVEFORM_BARS = [32, 68, 44, 88, 56, 94, 40, 76, 62, 100, 48, 82, 38, 72, 58, 90, 46, 70, 52, 84, 36, 64, 42, 74];
+    const broadcastChannel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("jay_twin_ntfy_sync_v3") : null;
 
-    // Detect whether the URL explicitly requests the private console route
     function isConsoleRoute() {
       const hash = (window.location.hash || "").toLowerCase();
       const params = new URLSearchParams(window.location.search);
@@ -133,7 +141,7 @@
 
     const state = {
       route: isConsoleRoute() ? "console" : "visitor",
-      // Visitor Auth state
+      // Auth Gate state
       authTab: "create", // "create" | "signin"
       authForm: {
         username: "",
@@ -141,22 +149,23 @@
         showKeys: [false, false, false]
       },
       authError: "",
-      // Active visitor session
+      // Visitor Chat state
       session: null, // { accountId, username }
       activeThreadId: null,
       mobileDrawerOpen: false,
       visitorDraft: "",
-      visitorAttachment: null, // { type: 'image'|'audio', dataUrl, name?, size?, duration? }
-      // Synced data collections
+      visitorAttachment: null, // { type: 'image'|'audio', dataUrl, url?, mimeType, name, size, duration? }
+      // Synced data
       accounts: [],
       threads: [],
       messages: [],
+      seenEventIds: new Set(),
       settings: { ...DEFAULT_SETTINGS },
-      // Processing & token streaming UI state
+      // Processing & token stream state
       processingIndex: 0,
       streamedIds: new Set(),
-      streamingMap: {}, // messageId -> visible substring
-      // Console state
+      streamingMap: {},
+      // Web Managing Console state
       consoleUnlocked: false,
       consolePassInput: "",
       consolePassError: "",
@@ -165,19 +174,21 @@
       consoleDraft: "",
       consoleAttachment: null,
       settingsPassDraft: "1990",
-      firebaseOverrideDraft: "",
-      cloudActive: false,
-      // Active voice recording session (null | { target: 'visitor'|'console', startedAt, elapsed })
+      settingsInTopicDraft: IN_TOPIC,
+      settingsOutTopicDraft: OUT_TOPIC,
+      // Live SSE status
+      sseStatus: {
+        in: "connecting",
+        out: "connecting"
+      },
+      // Active voice note capture
       recording: null
     };
 
-    let db = null;
-    let auth = null;
-    let currentUser = null;
-    let fbSetDoc = null;
-    let fbAddDoc = null;
-    let fbDoc = null;
-    let fbCollection = null;
+    let inEventSource = null;
+    let outEventSource = null;
+    let inReconnectTimer = null;
+    let outReconnectTimer = null;
     let mediaRecorder = null;
     let mediaStream = null;
     let recordedChunks = [];
@@ -187,11 +198,8 @@
     let activeAudioMsgId = null;
     let activeAudioRaf = null;
 
-    const MAX_RECORD_SECONDS = 60;
-    const WAVEFORM_BARS = [32, 68, 44, 88, 56, 94, 40, 76, 62, 100, 48, 82, 38, 72, 58, 90, 46, 70, 52, 84, 36, 64, 42, 74];
-
     // =========================================================================
-    // 2. FORMATTING, ESCAPING & MEDIA HELPERS
+    // 2. ESCAPING, FORMATTING & CLIENT-SIDE MEDIA COMPRESSION
     // =========================================================================
     function escapeHtml(value) {
       return String(value ?? "")
@@ -204,6 +212,21 @@
 
     function normalizeUsername(name) {
       return String(name || "").trim().toLowerCase();
+    }
+
+    function sanitizeTopic(topic, fallback) {
+      const cleaned = String(topic || "")
+        .trim()
+        .replace(/[^a-zA-Z0-9_-]/g, "");
+      return cleaned || fallback;
+    }
+
+    function utf8ByteLength(str) {
+      try {
+        return new TextEncoder().encode(String(str || "")).length;
+      } catch {
+        return String(str || "").length;
+      }
     }
 
     function formatTime(ts) {
@@ -243,7 +266,21 @@
       return Math.floor((base64.length * 3) / 4);
     }
 
-    function compressImageFile(file, maxDim = 1024, quality = 0.78) {
+    function dataUrlToBlob(dataUrl, fallbackMime = "application/octet-stream") {
+      const parts = String(dataUrl || "").split(",");
+      const header = parts[0] || "";
+      const base64 = parts[1] || "";
+      const mimeMatch = header.match(/data:([^;]+)/);
+      const mime = mimeMatch ? mimeMatch[1] : fallbackMime;
+      const binary = atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i += 1) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      return new Blob([bytes], { type: mime });
+    }
+
+    function compressImageFile(file, maxDim = 1024, quality = 0.72) {
       return new Promise((resolve, reject) => {
         if (!file || !file.type.startsWith("image/")) {
           reject(new Error("Please select a valid image file."));
@@ -255,31 +292,44 @@
           const img = new Image();
           img.onerror = () => reject(new Error("Could not decode image."));
           img.onload = () => {
-            let { width, height } = img;
-            if (width > maxDim || height > maxDim) {
-              if (width >= height) {
-                height = Math.max(1, Math.round((height * maxDim) / width));
-                width = maxDim;
-              } else {
-                width = Math.max(1, Math.round((width * maxDim) / height));
-                height = maxDim;
+            let dim = maxDim;
+            let q = quality;
+            let dataUrl = "";
+            let size = 0;
+
+            for (let attempt = 0; attempt < 4; attempt += 1) {
+              let { width, height } = img;
+              if (width > dim || height > dim) {
+                if (width >= height) {
+                  height = Math.max(1, Math.round((height * dim) / width));
+                  width = dim;
+                } else {
+                  width = Math.max(1, Math.round((width * dim) / height));
+                  height = dim;
+                }
               }
+              const canvas = document.createElement("canvas");
+              canvas.width = width;
+              canvas.height = height;
+              const ctx = canvas.getContext("2d");
+              if (!ctx) {
+                reject(new Error("Canvas unavailable."));
+                return;
+              }
+              ctx.drawImage(img, 0, 0, width, height);
+              dataUrl = canvas.toDataURL("image/jpeg", q);
+              size = estimateDataUrlBytes(dataUrl);
+              if (size <= MAX_MEDIA_BYTES) break;
+              dim = Math.max(480, Math.round(dim * 0.78));
+              q = Math.max(0.45, q - 0.1);
             }
-            const canvas = document.createElement("canvas");
-            canvas.width = width;
-            canvas.height = height;
-            const ctx = canvas.getContext("2d");
-            if (!ctx) {
-              reject(new Error("Canvas unavailable."));
-              return;
-            }
-            ctx.drawImage(img, 0, 0, width, height);
-            const dataUrl = canvas.toDataURL("image/jpeg", quality);
+
             resolve({
               type: "image",
+              mimeType: "image/jpeg",
               dataUrl,
-              name: file.name || "image.jpg",
-              size: estimateDataUrlBytes(dataUrl)
+              name: (file.name || "image.jpg").replace(/\.[^.]+$/, "") + ".jpg",
+              size
             });
           };
           img.src = String(reader.result);
@@ -320,7 +370,12 @@
         recordingCancelFlag = false;
 
         const mimeType = pickAudioMimeType();
-        mediaRecorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+        const recorderOpts = mimeType ? { mimeType, audioBitsPerSecond: 24000 } : { audioBitsPerSecond: 24000 };
+        try {
+          mediaRecorder = new MediaRecorder(stream, recorderOpts);
+        } catch {
+          mediaRecorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+        }
 
         state.recording = {
           target,
@@ -336,9 +391,12 @@
 
         mediaRecorder.onstop = () => {
           const recMeta = state.recording;
-          const elapsed = recMeta ? Math.min(MAX_RECORD_SECONDS, Math.max(1, recMeta.elapsed || Math.round((Date.now() - recMeta.startedAt) / 1000))) : 1;
+          const elapsed = recMeta
+            ? Math.min(MAX_RECORD_SECONDS, Math.max(1, recMeta.elapsed || Math.round((Date.now() - recMeta.startedAt) / 1000)))
+            : 1;
           const cancelled = recordingCancelFlag;
           const outMime = mediaRecorder?.mimeType || mimeType || "audio/webm";
+          const ext = outMime.includes("mp4") ? "m4a" : "webm";
           state.recording = null;
           stopMediaStreamTracks();
 
@@ -357,8 +415,9 @@
             }
             const attachment = {
               type: "audio",
+              mimeType: outMime,
               dataUrl,
-              name: `voice-note-${elapsed}s`,
+              name: `voice-note-${elapsed}s.${ext}`,
               size: blob.size || estimateDataUrlBytes(dataUrl),
               duration: elapsed
             };
@@ -381,7 +440,7 @@
             el.textContent = formatDuration(state.recording.elapsed);
           });
           if (secs >= MAX_RECORD_SECONDS && mediaRecorder && mediaRecorder.state === "recording") {
-            showToast("60-second voice note cap reached");
+            showToast("30-second voice note limit reached");
             mediaRecorder.stop();
           }
         }, 250);
@@ -407,6 +466,11 @@
         state.recording = null;
         render();
       }
+    }
+
+    function getAttachmentSrc(att) {
+      if (!att) return "";
+      return att.url || att.dataUrl || "";
     }
 
     function openLightbox(src) {
@@ -468,7 +532,8 @@
 
     function toggleVoicePlayback(msgId) {
       const msg = state.messages.find((m) => m.id === msgId);
-      if (!msg || !msg.attachment || msg.attachment.type !== "audio") return;
+      const src = getAttachmentSrc(msg?.attachment);
+      if (!msg || !msg.attachment || msg.attachment.type !== "audio" || !src) return;
       const fallbackDur = Number(msg.attachment.duration) || 0;
 
       if (activeAudioEl && activeAudioMsgId === msgId) {
@@ -476,13 +541,14 @@
           activeAudioEl.play().catch(() => showToast("Playback unavailable", "burgundy"));
         } else {
           activeAudioEl.pause();
-          updateAudioPlayerDom(msgId, false, activeAudioEl.currentTime, Number.isFinite(activeAudioEl.duration) && activeAudioEl.duration > 0 ? activeAudioEl.duration : fallbackDur);
+          const dur = Number.isFinite(activeAudioEl.duration) && activeAudioEl.duration > 0 ? activeAudioEl.duration : fallbackDur;
+          updateAudioPlayerDom(msgId, false, activeAudioEl.currentTime, dur);
         }
         return;
       }
 
       stopActiveAudio();
-      const audio = new Audio(msg.attachment.dataUrl);
+      const audio = new Audio(src);
       audio.dataset.fallbackDuration = String(fallbackDur);
       activeAudioEl = audio;
       activeAudioMsgId = msgId;
@@ -535,25 +601,8 @@
       }, 2600);
     }
 
-    function copyText(text, label = "Copied") {
-      try {
-        const el = document.createElement("textarea");
-        el.value = text;
-        el.setAttribute("readonly", "");
-        el.style.position = "fixed";
-        el.style.top = "-9999px";
-        document.body.appendChild(el);
-        el.select();
-        document.execCommand("copy");
-        document.body.removeChild(el);
-        showToast(label);
-      } catch {
-        showToast("Copy unavailable", "burgundy");
-      }
-    }
-
     // =========================================================================
-    // 3. LOCAL MIRROR & BROADCAST SYNC (Graceful Offline / Preview Support)
+    // 3. LOCAL STORAGE & SAME-BROWSER TAB SYNC
     // =========================================================================
     function readJsonStorage(key, fallback) {
       try {
@@ -568,7 +617,7 @@
       try {
         localStorage.setItem(key, JSON.stringify(value));
       } catch {
-        // Ignore storage quota or private-mode restrictions
+        // Ignore storage quota errors on large media
       }
     }
 
@@ -576,24 +625,30 @@
       state.accounts = readJsonStorage(STORAGE_KEYS.ACCOUNTS, []);
       state.threads = readJsonStorage(STORAGE_KEYS.THREADS, []);
       state.messages = readJsonStorage(STORAGE_KEYS.MESSAGES, []);
+      const seenArr = readJsonStorage(STORAGE_KEYS.SEEN_EVENTS, []);
+      state.seenEventIds = new Set(Array.isArray(seenArr) ? seenArr.slice(-500) : []);
       state.settings = { ...DEFAULT_SETTINGS, ...readJsonStorage(STORAGE_KEYS.SETTINGS, {}) };
+      state.settings.inTopic = sanitizeTopic(state.settings.inTopic, IN_TOPIC);
+      state.settings.outTopic = sanitizeTopic(state.settings.outTopic, OUT_TOPIC);
       state.settingsPassDraft = state.settings.consolePasscode || "1990";
-      state.firebaseOverrideDraft = localStorage.getItem(STORAGE_KEYS.CUSTOM_FB) || "";
+      state.settingsInTopicDraft = state.settings.inTopic;
+      state.settingsOutTopicDraft = state.settings.outTopic;
+
       const savedSession = readJsonStorage(STORAGE_KEYS.SESSION, null);
       if (savedSession && savedSession.accountId) {
         state.session = savedSession;
         ensureActiveThreadForSession();
       }
-      // Mark pre-existing assistant replies as already rendered
       state.messages.forEach((m) => {
         if (m.role === "assistant") state.streamedIds.add(m.id);
       });
     }
 
-    function persistLocalMirror(broadcast = true) {
+    function persistLocalState(broadcast = true) {
       writeJsonStorage(STORAGE_KEYS.ACCOUNTS, state.accounts);
       writeJsonStorage(STORAGE_KEYS.THREADS, state.threads);
       writeJsonStorage(STORAGE_KEYS.MESSAGES, state.messages);
+      writeJsonStorage(STORAGE_KEYS.SEEN_EVENTS, Array.from(state.seenEventIds).slice(-500));
       writeJsonStorage(STORAGE_KEYS.SETTINGS, state.settings);
       if (broadcast && broadcastChannel) {
         try {
@@ -606,26 +661,22 @@
 
     if (broadcastChannel) {
       broadcastChannel.addEventListener("message", () => {
-        if (!state.cloudActive) {
-          const prevIds = new Set(state.messages.map((m) => m.id));
-          state.accounts = readJsonStorage(STORAGE_KEYS.ACCOUNTS, []);
-          state.threads = readJsonStorage(STORAGE_KEYS.THREADS, []);
-          state.messages = readJsonStorage(STORAGE_KEYS.MESSAGES, []);
-          state.settings = { ...DEFAULT_SETTINGS, ...readJsonStorage(STORAGE_KEYS.SETTINGS, {}) };
-          triggerStreamingForNewAssistantMessages(prevIds);
-          render();
-          scrollConversations();
-        }
-      });
-    }
-
-    window.addEventListener("storage", (e) => {
-      if (!state.cloudActive && Object.values(STORAGE_KEYS).includes(e.key)) {
         const prevIds = new Set(state.messages.map((m) => m.id));
         state.accounts = readJsonStorage(STORAGE_KEYS.ACCOUNTS, []);
         state.threads = readJsonStorage(STORAGE_KEYS.THREADS, []);
         state.messages = readJsonStorage(STORAGE_KEYS.MESSAGES, []);
-        state.settings = { ...DEFAULT_SETTINGS, ...readJsonStorage(STORAGE_KEYS.SETTINGS, {}) };
+        triggerStreamingForNewAssistantMessages(prevIds);
+        render();
+        scrollConversations();
+      });
+    }
+
+    window.addEventListener("storage", (e) => {
+      if (Object.values(STORAGE_KEYS).includes(e.key)) {
+        const prevIds = new Set(state.messages.map((m) => m.id));
+        state.accounts = readJsonStorage(STORAGE_KEYS.ACCOUNTS, []);
+        state.threads = readJsonStorage(STORAGE_KEYS.THREADS, []);
+        state.messages = readJsonStorage(STORAGE_KEYS.MESSAGES, []);
         triggerStreamingForNewAssistantMessages(prevIds);
         render();
         scrollConversations();
@@ -633,139 +684,270 @@
     });
 
     // =========================================================================
-    // 4. FIREBASE CLOUD SYNC (Strict Rules 1, 2, 3)
+    // 4. ZERO-SIGNUP CROSS-DEVICE SYNC VIA NTFY.SH (HTTP + SSE)
     // =========================================================================
-    function resolveFirebaseConfig() {
-      try {
-        const overrideRaw = localStorage.getItem(STORAGE_KEYS.CUSTOM_FB);
-        if (overrideRaw && overrideRaw.trim()) {
-          const parsed = JSON.parse(overrideRaw);
-          if (parsed && parsed.apiKey && parsed.projectId) return parsed;
-        }
-      } catch {
-        // Fall through to injected environment config
+    async function uploadAttachmentToNtfy(topic, attachment) {
+      const blob = dataUrlToBlob(attachment.dataUrl, attachment.mimeType || "application/octet-stream");
+      const filename = String(attachment.name || "attachment").replace(/[^a-zA-Z0-9._-]/g, "_");
+      const res = await fetch(`${NTFY_ORIGIN}/${encodeURIComponent(topic)}`, {
+        method: "PUT",
+        headers: {
+          Filename: filename
+        },
+        body: blob
+      });
+      if (!res.ok) {
+        throw new Error(`Attachment upload failed (${res.status})`);
       }
-      if (typeof __firebase_config !== "undefined" && __firebase_config) {
-        try {
-          return JSON.parse(__firebase_config);
-        } catch {
-          return null;
-        }
+      const meta = await res.json();
+      const uploadedUrl = meta && meta.attachment && meta.attachment.url ? meta.attachment.url : "";
+      if (!uploadedUrl) {
+        throw new Error("Attachment URL missing in ntfy response");
       }
-      return null;
+      return {
+        type: attachment.type,
+        mimeType: attachment.mimeType || blob.type,
+        name: filename,
+        size: attachment.size || blob.size,
+        duration: attachment.duration || undefined,
+        url: uploadedUrl
+      };
     }
 
-    async function initCloudBackend() {
-      const fbConfig = resolveFirebaseConfig();
-      if (!fbConfig) return;
+    async function publishNtfyEvent(topic, envelope) {
+      const cleanTopic = sanitizeTopic(topic, IN_TOPIC);
+      const outgoing = { ...envelope };
+
+      if (outgoing.id) {
+        state.seenEventIds.add(outgoing.id);
+        persistLocalState(false);
+      }
+
+      // If payload exceeds 3 KB and contains inline media, upload via PUT first and send only the URL
+      let bodyStr = JSON.stringify(outgoing);
+      if (utf8ByteLength(bodyStr) > INLINE_JSON_LIMIT_BYTES && outgoing.attachment && outgoing.attachment.dataUrl) {
+        try {
+          const remoteAtt = await uploadAttachmentToNtfy(cleanTopic, outgoing.attachment);
+          outgoing.attachment = remoteAtt;
+          bodyStr = JSON.stringify(outgoing);
+        } catch (err) {
+          console.error("Attachment upload fallback error:", err);
+          showToast("Media upload failed — check connection", "burgundy");
+          return false;
+        }
+      }
 
       try {
-        const [
-          { initializeApp, getApps },
-          { getAuth, signInAnonymously, signInWithCustomToken },
-          { getFirestore, doc, setDoc, addDoc, collection, onSnapshot }
-        ] = await Promise.all([
-          import("https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js"),
-          import("https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js"),
-          import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js")
-        ]);
+        const res = await fetch(`${NTFY_ORIGIN}/${encodeURIComponent(cleanTopic)}`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "text/plain;charset=utf-8"
+          },
+          body: bodyStr
+        });
+        if (!res.ok) {
+          throw new Error(`ntfy publish HTTP ${res.status}`);
+        }
+        return true;
+      } catch (err) {
+        console.error("ntfy publish error:", err);
+        showToast("Relay offline — saved locally", "burgundy");
+        return false;
+      }
+    }
 
-        fbDoc = doc;
-        fbSetDoc = setDoc;
-        fbAddDoc = addDoc;
-        fbCollection = collection;
+    function applyIncomingEnvelope(envelope, sourceChannel) {
+      if (!envelope || typeof envelope !== "object" || !envelope.kind) return;
+      const evtId = envelope.id;
+      if (evtId && state.seenEventIds.has(evtId)) return;
+      if (evtId) {
+        state.seenEventIds.add(evtId);
+      }
 
-        const existing = getApps();
-        const fbApp = existing.length ? existing[0] : initializeApp(fbConfig);
-        auth = getAuth(fbApp);
-        db = getFirestore(fbApp);
+      const now = Number(envelope.createdAt) || Date.now();
 
-        // Rule 3: Authenticate before executing any Firestore queries
-        if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
-          const cred = await signInWithCustomToken(auth, __initial_auth_token);
-          currentUser = cred.user;
+      if (envelope.kind === "thread_init" && envelope.thread) {
+        const incomingThread = envelope.thread;
+        const idx = state.threads.findIndex((t) => t.id === incomingThread.id);
+        if (idx >= 0) {
+          state.threads[idx] = { ...state.threads[idx], ...incomingThread };
         } else {
-          const cred = await signInAnonymously(auth);
-          currentUser = cred.user;
+          state.threads.unshift(incomingThread);
+        }
+        if (incomingThread.accountId && incomingThread.username) {
+          const accIdx = state.accounts.findIndex((a) => a.id === incomingThread.accountId);
+          if (accIdx < 0) {
+            state.accounts.unshift({
+              id: incomingThread.accountId,
+              username: incomingThread.username,
+              normalizedUsername: normalizeUsername(incomingThread.username),
+              createdAt: now,
+              lastActiveAt: now
+            });
+          }
+        }
+        state.threads.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+        persistLocalState(false);
+        render();
+        return;
+      }
+
+      if (envelope.kind === "pulse" && envelope.threadId) {
+        const idx = state.threads.findIndex((t) => t.id === envelope.threadId);
+        if (idx >= 0) {
+          state.threads[idx] = {
+            ...state.threads[idx],
+            thinkingPulse: Boolean(envelope.thinkingPulse)
+          };
+          persistLocalState(false);
+          render();
+          scrollConversations();
+        }
+        return;
+      }
+
+      if (envelope.kind === "message" && envelope.threadId) {
+        const msgId = envelope.id || `msg_${now}_${Math.random().toString(36).slice(2, 8)}`;
+        if (state.messages.some((m) => m.id === msgId)) return;
+
+        const role = envelope.role === "assistant" || sourceChannel === "out" ? "assistant" : "user";
+        const newMsg = {
+          id: msgId,
+          threadId: envelope.threadId,
+          role,
+          text: String(envelope.text || ""),
+          createdAt: now
+        };
+        if (envelope.attachment) {
+          newMsg.attachment = envelope.attachment;
         }
 
-        state.cloudActive = true;
+        const prevIds = new Set(state.messages.map((m) => m.id));
+        state.messages.push(newMsg);
+        state.messages.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
 
-        // Rule 1: Strict paths under /artifacts/{appId}/public/data/{collectionName}
-        const accountsRef = collection(db, "artifacts", appId, "public", "data", "jay_twin_accounts");
-        const threadsRef = collection(db, "artifacts", appId, "public", "data", "jay_twin_threads");
-        const messagesRef = collection(db, "artifacts", appId, "public", "data", "jay_twin_messages");
-        const settingsDocRef = doc(db, "artifacts", appId, "public", "data", "jay_twin_settings", "primary");
+        const summary = formatAttachmentSummary(newMsg.attachment);
+        const previewLine = summary
+          ? newMsg.text
+            ? `${summary} ${newMsg.text}`
+            : summary
+          : newMsg.text;
 
-        // Rule 2: Simple collection snapshots, sorted/filtered in JS memory
-        onSnapshot(
-          accountsRef,
-          (snap) => {
-            const rows = [];
-            snap.forEach((d) => rows.push({ id: d.id, ...d.data() }));
-            rows.sort((a, b) => (b.lastActiveAt || 0) - (a.lastActiveAt || 0));
-            state.accounts = rows;
-            persistLocalMirror(false);
-            render();
-          },
-          (err) => console.error("Accounts sync error:", err)
-        );
+        const tIdx = state.threads.findIndex((t) => t.id === envelope.threadId);
+        if (tIdx >= 0) {
+          const existing = state.threads[tIdx];
+          const isFirst = role === "user" && (existing.title === "New conversation" || !existing.title);
+          state.threads[tIdx] = {
+            ...existing,
+            username: envelope.username || existing.username || "Visitor",
+            title: isFirst ? previewLine.slice(0, 42) : existing.title,
+            lastMessage: previewLine.slice(0, 90),
+            updatedAt: Math.max(existing.updatedAt || 0, now),
+            unreadCount: role === "user" ? (existing.unreadCount || 0) + 1 : 0,
+            thinkingPulse: role === "assistant" ? false : Boolean(existing.thinkingPulse)
+          };
+        } else {
+          state.threads.unshift({
+            id: envelope.threadId,
+            accountId: envelope.accountId || `acc_${envelope.threadId}`,
+            username: envelope.username || "Visitor",
+            title: previewLine.slice(0, 42) || "New conversation",
+            lastMessage: previewLine.slice(0, 90),
+            createdAt: now,
+            updatedAt: now,
+            unreadCount: role === "user" ? 1 : 0,
+            thinkingPulse: false
+          });
+        }
 
-        onSnapshot(
-          threadsRef,
-          (snap) => {
-            const rows = [];
-            snap.forEach((d) => rows.push({ id: d.id, ...d.data() }));
-            rows.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-            state.threads = rows;
-            ensureActiveThreadForSession();
-            persistLocalMirror(false);
-            render();
-          },
-          (err) => console.error("Threads sync error:", err)
-        );
+        state.threads.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 
-        let initialMessagesLoaded = false;
-        onSnapshot(
-          messagesRef,
-          (snap) => {
-            const prevIds = new Set(state.messages.map((m) => m.id));
-            const rows = [];
-            snap.forEach((d) => rows.push({ id: d.id, ...d.data() }));
-            rows.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-            state.messages = rows;
+        // Only stream fresh replies arriving after initial history replay
+        if (role === "assistant" && Date.now() - now < 25000) {
+          triggerStreamingForNewAssistantMessages(prevIds);
+        } else if (role === "assistant") {
+          state.streamedIds.add(msgId);
+        }
 
-            if (!initialMessagesLoaded) {
-              initialMessagesLoaded = true;
-              rows.forEach((m) => {
-                if (m.role === "assistant") state.streamedIds.add(m.id);
-              });
-            } else {
-              triggerStreamingForNewAssistantMessages(prevIds);
-            }
-            persistLocalMirror(false);
-            render();
-            scrollConversations();
-          },
-          (err) => console.error("Messages sync error:", err)
-        );
-
-        onSnapshot(
-          settingsDocRef,
-          (snap) => {
-            if (snap.exists()) {
-              state.settings = { ...DEFAULT_SETTINGS, ...snap.data() };
-              state.settingsPassDraft = state.settings.consolePasscode || "1990";
-              persistLocalMirror(false);
-              render();
-            }
-          },
-          (err) => console.error("Settings sync error:", err)
-        );
-      } catch (err) {
-        console.error("Cloud backend unavailable, continuing with local mirror:", err);
-        state.cloudActive = false;
+        persistLocalState(false);
+        render();
+        scrollConversations();
       }
+    }
+
+    function openTopicStream(channelKey, topic) {
+      if (typeof EventSource === "undefined") return;
+      const cleanTopic = sanitizeTopic(topic, channelKey === "in" ? IN_TOPIC : OUT_TOPIC);
+
+      if (channelKey === "in") {
+        if (inReconnectTimer) {
+          clearTimeout(inReconnectTimer);
+          inReconnectTimer = null;
+        }
+        if (inEventSource) {
+          inEventSource.close();
+          inEventSource = null;
+        }
+      } else {
+        if (outReconnectTimer) {
+          clearTimeout(outReconnectTimer);
+          outReconnectTimer = null;
+        }
+        if (outEventSource) {
+          outEventSource.close();
+          outEventSource = null;
+        }
+      }
+
+      const url = `${NTFY_ORIGIN}/${encodeURIComponent(cleanTopic)}/sse?since=12h`;
+      const es = new EventSource(url);
+      state.sseStatus[channelKey] = "connecting";
+
+      if (channelKey === "in") {
+        inEventSource = es;
+      } else {
+        outEventSource = es;
+      }
+
+      es.onopen = () => {
+        state.sseStatus[channelKey] = "live";
+        updateRelayBadgeDom();
+      };
+
+      es.onmessage = (evt) => {
+        try {
+          const outer = JSON.parse(evt.data);
+          if (!outer || outer.event !== "message" || !outer.message) return;
+          const envelope = JSON.parse(outer.message);
+          applyIncomingEnvelope(envelope, channelKey);
+        } catch {
+          // Ignore non-JSON or attachment-only companion frames (URL is inside the JSON event)
+        }
+      };
+
+      es.onerror = () => {
+        state.sseStatus[channelKey] = "reconnecting";
+        updateRelayBadgeDom();
+        es.close();
+        const timer = setTimeout(() => openTopicStream(channelKey, cleanTopic), 3500);
+        if (channelKey === "in") {
+          inReconnectTimer = timer;
+        } else {
+          outReconnectTimer = timer;
+        }
+      };
+    }
+
+    function connectNtfyStreams() {
+      openTopicStream("in", state.settings.inTopic || IN_TOPIC);
+      openTopicStream("out", state.settings.outTopic || OUT_TOPIC);
+    }
+
+    function updateRelayBadgeDom() {
+      const badge = document.getElementById("relay-status-label");
+      if (!badge) return;
+      const live = state.sseStatus.in === "live" && state.sseStatus.out === "live";
+      badge.textContent = live ? "Relay Live (ntfy.sh)" : "Relay Reconnecting…";
     }
 
     // =========================================================================
@@ -781,6 +963,10 @@
 
     function startTokenStream(msg) {
       const fullText = String(msg.text || "");
+      if (!fullText) {
+        state.streamedIds.add(msg.id);
+        return;
+      }
       const tokens = fullText.match(/\S+\s*/g) || [fullText];
       let index = 0;
       state.streamingMap[msg.id] = "";
@@ -804,7 +990,6 @@
       }, 34);
     }
 
-    // Rotate subtle processing indicator text while waiting for a reply
     setInterval(() => {
       state.processingIndex = (state.processingIndex + 1) % PROCESSING_PHRASES.length;
       document.querySelectorAll("[data-processing-label]").forEach((el) => {
@@ -815,38 +1000,25 @@
     // =========================================================================
     // 6. ACCOUNT, THREAD & MESSAGE OPERATIONS
     // =========================================================================
-    async function upsertAccount(account) {
+    function upsertLocalAccount(account) {
       const idx = state.accounts.findIndex((a) => a.id === account.id);
       if (idx >= 0) {
         state.accounts[idx] = { ...state.accounts[idx], ...account };
       } else {
         state.accounts.unshift(account);
       }
-      persistLocalMirror(true);
-      if (db && currentUser && fbSetDoc && fbDoc) {
-        try {
-          await fbSetDoc(fbDoc(db, "artifacts", appId, "public", "data", "jay_twin_accounts", account.id), account, { merge: true });
-        } catch (err) {
-          console.error("Account write error:", err);
-        }
-      }
+      persistLocalState(true);
     }
 
-    async function upsertThread(thread) {
+    function upsertLocalThread(thread) {
       const idx = state.threads.findIndex((t) => t.id === thread.id);
       if (idx >= 0) {
         state.threads[idx] = { ...state.threads[idx], ...thread };
       } else {
         state.threads.unshift(thread);
       }
-      persistLocalMirror(true);
-      if (db && currentUser && fbSetDoc && fbDoc) {
-        try {
-          await fbSetDoc(fbDoc(db, "artifacts", appId, "public", "data", "jay_twin_threads", thread.id), thread, { merge: true });
-        } catch (err) {
-          console.error("Thread write error:", err);
-        }
-      }
+      state.threads.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      persistLocalState(true);
     }
 
     async function createMessage(threadId, role, text, attachment = null) {
@@ -854,9 +1026,11 @@
       const cleanText = String(text || "").trim();
       if (!cleanText && !attachment) return;
 
+      const msgId = `msg_${now}_${Math.random().toString(36).slice(2, 8)}`;
       const msgData = {
+        id: msgId,
         threadId,
-        role, // "user" | "assistant"
+        role,
         text: cleanText,
         createdAt: now
       };
@@ -864,21 +1038,10 @@
         msgData.attachment = attachment;
       }
 
-      let assignedId = `msg_${now}_${Math.random().toString(36).slice(2, 8)}`;
-      if (db && currentUser && fbAddDoc && fbCollection) {
-        try {
-          const ref = await fbAddDoc(fbCollection(db, "artifacts", appId, "public", "data", "jay_twin_messages"), msgData);
-          assignedId = ref.id;
-        } catch (err) {
-          console.error("Message write error:", err);
-          state.messages.push({ id: assignedId, ...msgData });
-        }
-      } else {
-        const prevIds = new Set(state.messages.map((m) => m.id));
-        state.messages.push({ id: assignedId, ...msgData });
-        if (role === "assistant") {
-          triggerStreamingForNewAssistantMessages(prevIds);
-        }
+      const prevIds = new Set(state.messages.map((m) => m.id));
+      state.messages.push(msgData);
+      if (role === "assistant") {
+        triggerStreamingForNewAssistantMessages(prevIds);
       }
 
       const summary = formatAttachmentSummary(attachment);
@@ -891,7 +1054,7 @@
       const thread = state.threads.find((t) => t.id === threadId);
       if (thread) {
         const isFirstUserMsg = role === "user" && (thread.title === "New conversation" || !thread.title);
-        await upsertThread({
+        upsertLocalThread({
           ...thread,
           title: isFirstUserMsg ? previewLine.slice(0, 42) : thread.title,
           lastMessage: previewLine.slice(0, 90),
@@ -900,7 +1063,20 @@
           thinkingPulse: role === "assistant" ? false : Boolean(thread.thinkingPulse)
         });
       }
-      persistLocalMirror(true);
+      persistLocalState(true);
+
+      const targetTopic = role === "assistant" ? state.settings.outTopic : state.settings.inTopic;
+      await publishNtfyEvent(targetTopic, {
+        id: msgId,
+        kind: "message",
+        threadId,
+        accountId: thread?.accountId || state.session?.accountId || "",
+        username: thread?.username || state.session?.username || "Visitor",
+        role,
+        text: cleanText,
+        attachment: attachment || undefined,
+        createdAt: now
+      });
     }
 
     async function createNewThreadForSession() {
@@ -917,8 +1093,14 @@
         unreadCount: 0,
         thinkingPulse: false
       };
-      await upsertThread(thread);
+      upsertLocalThread(thread);
       state.activeThreadId = thread.id;
+      publishNtfyEvent(state.settings.inTopic, {
+        id: `evt_thr_${now}_${Math.random().toString(36).slice(2, 7)}`,
+        kind: "thread_init",
+        thread,
+        createdAt: now
+      });
       return thread;
     }
 
@@ -946,8 +1128,7 @@
         render();
         return;
       }
-      const uniqueKeys = new Set(keys);
-      if (uniqueKeys.size !== 3) {
+      if (new Set(keys).size !== 3) {
         state.authError = "Key 1, Key 2, and Key 3 must all be distinct.";
         render();
         return;
@@ -958,7 +1139,7 @@
       const now = Date.now();
 
       if (state.authTab === "create") {
-        const existing = state.accounts.find((a) => normalizeUsername(a.username) === norm);
+        const existing = state.accounts.find((a) => normalizeUsername(a.username) === norm && a.keySignature);
         if (existing) {
           state.authError = "That username is already registered. Switch to Sign In.";
           render();
@@ -972,7 +1153,7 @@
           createdAt: now,
           lastActiveAt: now
         };
-        await upsertAccount(account);
+        upsertLocalAccount(account);
         state.session = { accountId: account.id, username: account.username };
         writeJsonStorage(STORAGE_KEYS.SESSION, state.session);
         state.authError = "";
@@ -980,13 +1161,13 @@
         await createNewThreadForSession();
         render();
       } else {
-        const account = state.accounts.find((a) => normalizeUsername(a.username) === norm);
+        const account = state.accounts.find((a) => normalizeUsername(a.username) === norm && a.keySignature);
         if (!account || account.keySignature !== sig) {
           state.authError = "Username or security keys did not match.";
           render();
           return;
         }
-        await upsertAccount({ ...account, lastActiveAt: now });
+        upsertLocalAccount({ ...account, lastActiveAt: now });
         state.session = { accountId: account.id, username: account.username };
         writeJsonStorage(STORAGE_KEYS.SESSION, state.session);
         state.authError = "";
@@ -1011,56 +1192,46 @@
       render();
     }
 
-    async function saveConsoleSettings(newPasscode, rawFirebaseJson) {
+    function saveConsoleSettings(newPasscode, newInTopic, newOutTopic) {
       const cleanPass = String(newPasscode || "").trim() || "1990";
+      const cleanIn = sanitizeTopic(newInTopic, IN_TOPIC);
+      const cleanOut = sanitizeTopic(newOutTopic, OUT_TOPIC);
+      const topicsChanged = cleanIn !== state.settings.inTopic || cleanOut !== state.settings.outTopic;
+
       state.settings = {
         ...state.settings,
         consolePasscode: cleanPass,
+        inTopic: cleanIn,
+        outTopic: cleanOut,
         updatedAt: Date.now()
       };
-      persistLocalMirror(true);
+      state.settingsPassDraft = cleanPass;
+      state.settingsInTopicDraft = cleanIn;
+      state.settingsOutTopicDraft = cleanOut;
+      persistLocalState(true);
 
-      if (rawFirebaseJson.trim()) {
-        try {
-          const parsed = JSON.parse(rawFirebaseJson);
-          if (!parsed.apiKey || !parsed.projectId) {
-            showToast("Config JSON needs apiKey and projectId", "burgundy");
-            return;
-          }
-          localStorage.setItem(STORAGE_KEYS.CUSTOM_FB, JSON.stringify(parsed, null, 2));
-        } catch {
-          showToast("Invalid Firebase JSON format", "burgundy");
-          return;
-        }
-      } else {
-        localStorage.removeItem(STORAGE_KEYS.CUSTOM_FB);
-      }
-
-      if (db && currentUser && fbSetDoc && fbDoc) {
-        try {
-          await fbSetDoc(fbDoc(db, "artifacts", appId, "public", "data", "jay_twin_settings", "primary"), state.settings, { merge: true });
-        } catch (err) {
-          console.error("Settings save error:", err);
-        }
+      if (topicsChanged) {
+        connectNtfyStreams();
       }
       showToast("Settings saved");
       render();
     }
 
     // =========================================================================
-    // 7. VIEWS: AUTH GATE, VISITOR CHAT, AND PRIVATE CONSOLE
+    // 7. VIEWS: AUTH GATE, VISITOR CHAT & WEB MANAGING CONSOLE
     // =========================================================================
     function renderMessageAttachment(msg) {
       const att = msg.attachment;
-      if (!att || !att.dataUrl) return "";
+      const src = getAttachmentSrc(att);
+      if (!att || !src) return "";
 
       if (att.type === "image") {
         return `
           <div class="${msg.text ? "mb-2" : ""} mt-1">
             <img
-              src="${escapeHtml(att.dataUrl)}"
+              src="${escapeHtml(src)}"
               alt="${escapeHtml(att.name || "Attached image")}"
-              data-lightbox-src="${escapeHtml(att.dataUrl)}"
+              data-lightbox-src="${escapeHtml(src)}"
               class="max-h-64 w-auto max-w-full rounded-xl border border-white/15 object-cover cursor-zoom-in hover:border-gold/50 transition"
             />
           </div>
@@ -1125,7 +1296,7 @@
               <span class="h-2.5 w-2.5 rounded-full bg-rose-400 rec-dot"></span>
               <span class="font-mono text-xs text-crisp">Recording voice note</span>
               <span data-rec-timer class="font-mono text-xs text-gold">${formatDuration(state.recording.elapsed)}</span>
-              <span class="hidden sm:inline font-mono text-[10px] text-zinc-400">/ 1:00</span>
+              <span class="hidden sm:inline font-mono text-[10px] text-zinc-400">/ 0:30</span>
             </div>
             <div class="flex items-center gap-2">
               <button
@@ -1153,7 +1324,7 @@
         return `
           <div class="mb-2.5 rounded-xl border border-gold/25 bg-obsidian px-3 py-2 flex items-center justify-between gap-3">
             <div class="flex items-center gap-3 min-w-0">
-              <img src="${escapeHtml(att.dataUrl)}" alt="Preview" class="h-10 w-10 rounded-lg object-cover border border-white/15 shrink-0" />
+              <img src="${escapeHtml(getAttachmentSrc(att))}" alt="Preview" class="h-10 w-10 rounded-lg object-cover border border-white/15 shrink-0" />
               <div class="min-w-0">
                 <div class="text-xs text-crisp truncate">${escapeHtml(att.name || "image.jpg")}</div>
                 <div class="font-mono text-[10px] text-zinc-400">${escapeHtml(formatBytes(att.size))}</div>
@@ -1195,7 +1366,6 @@
           <div class="w-full max-w-md rounded-2xl border border-white/10 bg-charcoal p-6 sm:p-8 shadow-2xl relative overflow-hidden">
             <div class="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-gold/70 to-transparent"></div>
 
-            <!-- Header -->
             <div class="flex items-center justify-between mb-6">
               <div class="flex items-center gap-3">
                 <div class="h-10 w-10 rounded-xl border border-gold/40 bg-gradient-to-br from-gold/20 to-burgundy/40 flex items-center justify-center font-mono text-xs font-semibold text-gold">
@@ -1207,11 +1377,10 @@
                 </div>
               </div>
               <span class="rounded-full border border-gold/30 bg-goldSoft px-2.5 py-0.5 font-mono text-[10px] text-gold">
-                jay-twin-v2.4
+                jay-twin-v3.0
               </span>
             </div>
 
-            <!-- Tabs -->
             <div class="grid grid-cols-2 rounded-xl border border-white/10 bg-obsidian p-1 mb-6">
               <button
                 type="button"
@@ -1388,10 +1557,8 @@
 
       return `
         <div class="flex h-screen overflow-hidden bg-obsidian">
-          <!-- Desktop Sidebar -->
           <aside class="hidden md:block w-64 shrink-0">${sidebarContent}</aside>
 
-          <!-- Mobile Drawer -->
           ${
             state.mobileDrawerOpen
               ? `
@@ -1403,7 +1570,6 @@
               : ""
           }
 
-          <!-- Main Chat Column -->
           <main class="flex-1 flex flex-col min-w-0 bg-obsidian">
             <header class="h-16 px-4 sm:px-6 border-b border-white/10 bg-charcoal/90 flex items-center justify-between gap-3">
               <div class="flex items-center gap-3 min-w-0">
@@ -1421,7 +1587,7 @@
                   <div class="flex items-center gap-2">
                     <h1 class="text-sm font-semibold tracking-wide text-crisp truncate">JAY // AI — Private Neural Twin</h1>
                     <span class="hidden sm:inline-block rounded-full border border-gold/30 bg-goldSoft px-2 py-0.5 font-mono text-[10px] text-gold">
-                      jay-twin-v2.4
+                      jay-twin-v3.0
                     </span>
                   </div>
                   <div class="flex items-center gap-1.5 text-[11px] font-mono text-zinc-400">
@@ -1432,7 +1598,6 @@
               </div>
             </header>
 
-            <!-- Conversation Messages -->
             <div data-scroll-pane="visitor" class="flex-1 overflow-y-auto px-4 sm:px-6 py-6">
               <div class="mx-auto max-w-3xl space-y-4">
                 ${
@@ -1500,7 +1665,6 @@
               </div>
             </div>
 
-            <!-- Message Composer -->
             <form id="visitor-composer" class="border-t border-white/10 bg-charcoal/90 px-4 sm:px-6 py-3.5">
               <div class="mx-auto max-w-3xl">
                 ${renderComposerAccessoryBar("visitor")}
@@ -1521,7 +1685,7 @@
                     type="button"
                     data-start-voice="visitor"
                     class="shrink-0 rounded-xl border border-white/15 bg-obsidian p-3 text-zinc-300 hover:border-gold/50 hover:text-gold transition"
-                    title="Record voice note"
+                    title="Record voice note (max 30s)"
                     aria-label="Record voice note"
                   >
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
@@ -1609,23 +1773,19 @@
         state.selectedThreadId = selectedThread.id;
       }
       const activeMessages = selectedThread ? state.messages.filter((m) => m.threadId === selectedThread.id) : [];
-
-      const githubSnippet = `<!-- GitHub Pages: commit this file as index.html at the root of your repo -->
-<!-- Settings -> Pages -> Deploy from branch (main / root) -->
-<!-- Visitor URL: https://<username>.github.io/<repo>/ -->
-<!-- Console URL: https://<username>.github.io/<repo>/#console -->`;
+      const relayLive = state.sseStatus.in === "live" && state.sseStatus.out === "live";
 
       return `
         <div class="flex flex-col h-screen bg-obsidian overflow-hidden">
           <header class="h-14 px-4 sm:px-6 border-b border-gold/25 bg-charcoal flex items-center justify-between gap-3">
-            <div class="flex items-center gap-2.5">
-              <span class="h-2 w-2 rounded-full bg-gold"></span>
-              <span class="text-sm font-semibold tracking-wide text-crisp">JAY // AI Console</span>
-              <span class="hidden sm:inline-block font-mono text-[10px] text-zinc-400">
-                ${state.cloudActive ? "Cloud Sync Connected" : "Local Sync Mode"}
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="h-2 w-2 rounded-full bg-gold shrink-0"></span>
+              <span class="text-sm font-semibold tracking-wide text-crisp truncate">JAY // AI — Web Managing</span>
+              <span id="relay-status-label" class="hidden sm:inline-block font-mono text-[10px] text-zinc-400">
+                ${relayLive ? "Relay Live (ntfy.sh)" : "Relay Reconnecting…"}
               </span>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 data-console-section="threads"
@@ -1662,12 +1822,12 @@
             state.consoleSection === "settings"
               ? `
                 <div class="flex-1 overflow-y-auto p-4 sm:p-6">
-                  <div class="mx-auto max-w-2xl space-y-5">
+                  <div class="mx-auto max-w-xl space-y-5">
                     <form id="console-settings-form" class="rounded-2xl border border-white/10 bg-charcoal p-5 space-y-4">
-                      <h2 class="text-sm font-semibold text-gold">Console & Backend Settings</h2>
+                      <h2 class="text-sm font-semibold text-gold">Web Managing & Relay Settings</h2>
                       <div>
                         <label for="settings-passcode" class="block text-[11px] font-mono uppercase tracking-wider text-zinc-400 mb-1.5">
-                          Console Passcode
+                          Passcode
                         </label>
                         <input
                           id="settings-passcode"
@@ -1677,15 +1837,26 @@
                         />
                       </div>
                       <div>
-                        <label for="settings-fb-json" class="block text-[11px] font-mono uppercase tracking-wider text-zinc-400 mb-1.5">
-                          Optional Firebase Config JSON (for standalone GitHub Pages hosting)
+                        <label for="settings-in-topic" class="block text-[11px] font-mono uppercase tracking-wider text-zinc-400 mb-1.5">
+                          Incoming Topic ID (IN_TOPIC)
                         </label>
-                        <textarea
-                          id="settings-fb-json"
-                          rows="6"
-                          placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","appId":"..."}'
-                          class="w-full rounded-xl border border-white/15 bg-obsidian px-3.5 py-2.5 font-mono text-xs text-crisp placeholder-zinc-600 focus:border-gold focus:outline-none"
-                        >${escapeHtml(state.firebaseOverrideDraft)}</textarea>
+                        <input
+                          id="settings-in-topic"
+                          type="text"
+                          value="${escapeHtml(state.settingsInTopicDraft)}"
+                          class="w-full rounded-xl border border-white/15 bg-obsidian px-3.5 py-2.5 font-mono text-xs text-crisp focus:border-gold focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label for="settings-out-topic" class="block text-[11px] font-mono uppercase tracking-wider text-zinc-400 mb-1.5">
+                          Outgoing Topic ID (OUT_TOPIC)
+                        </label>
+                        <input
+                          id="settings-out-topic"
+                          type="text"
+                          value="${escapeHtml(state.settingsOutTopicDraft)}"
+                          class="w-full rounded-xl border border-white/15 bg-obsidian px-3.5 py-2.5 font-mono text-xs text-crisp focus:border-gold focus:outline-none"
+                        />
                       </div>
                       <button
                         type="submit"
@@ -1694,26 +1865,11 @@
                         Save Settings
                       </button>
                     </form>
-
-                    <div class="rounded-2xl border border-white/10 bg-charcoal p-5 space-y-3">
-                      <div class="flex items-center justify-between">
-                        <h2 class="text-sm font-semibold text-crisp">GitHub Pages Deployment Snippet</h2>
-                        <button
-                          type="button"
-                          id="copy-gh-snippet"
-                          class="rounded-lg border border-gold/35 bg-goldSoft px-3 py-1 font-mono text-[11px] text-gold hover:bg-gold/20 transition"
-                        >
-                          Copy Snippet
-                        </button>
-                      </div>
-                      <pre class="rounded-xl border border-white/10 bg-obsidian p-3.5 font-mono text-[11px] text-zinc-300 overflow-x-auto">${escapeHtml(githubSnippet)}</pre>
-                    </div>
                   </div>
                 </div>
               `
               : `
                 <div class="flex-1 flex flex-col md:flex-row min-h-0">
-                  <!-- Registered Accounts & Active Threads -->
                   <aside class="w-full md:w-80 border-b md:border-b-0 md:border-r border-white/10 bg-charcoal overflow-y-auto max-h-60 md:max-h-none">
                     <div class="px-4 py-2.5 border-b border-white/10 font-mono text-[10px] uppercase tracking-wider text-zinc-400 flex items-center justify-between">
                       <span>Accounts (${state.accounts.length})</span>
@@ -1735,7 +1891,7 @@
                                   }"
                                 >
                                   <div class="flex items-center justify-between gap-2">
-                                    <span class="text-xs font-semibold text-crisp truncate">${escapeHtml(t.username || acc?.username || "User")}</span>
+                                    <span class="text-xs font-semibold text-crisp truncate">${escapeHtml(t.username || acc?.username || "Visitor")}</span>
                                     <div class="flex items-center gap-1.5 shrink-0">
                                       ${
                                         t.unreadCount > 0
@@ -1753,7 +1909,6 @@
                     }
                   </aside>
 
-                  <!-- Active Thread Conversation & Reply Composer -->
                   <section class="flex-1 flex flex-col min-w-0 min-h-0 bg-obsidian">
                     ${
                       !selectedThread
@@ -1820,7 +1975,7 @@
                                 type="button"
                                 data-start-voice="console"
                                 class="shrink-0 rounded-xl border border-white/15 bg-obsidian p-2.5 text-zinc-300 hover:border-gold/50 hover:text-gold transition"
-                                title="Record voice note"
+                                title="Record voice note (max 30s)"
                                 aria-label="Record voice note"
                               >
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
@@ -1874,7 +2029,6 @@
     }
 
     function bindEvents() {
-      // Web Managing & return navigation events
       document.querySelectorAll("[data-open-web-managing]").forEach((btn) => {
         btn.addEventListener("click", () => {
           state.route = "console";
@@ -1898,7 +2052,6 @@
         });
       });
 
-      // Auth Gate events
       document.querySelectorAll("[data-auth-tab]").forEach((btn) => {
         btn.addEventListener("click", () => {
           state.authTab = btn.getAttribute("data-auth-tab");
@@ -1934,7 +2087,6 @@
         authForm.addEventListener("submit", handleAuthSubmit);
       }
 
-      // Visitor Chat events
       document.querySelectorAll("[data-open-drawer]").forEach((btn) => {
         btn.addEventListener("click", () => {
           state.mobileDrawerOpen = true;
@@ -1999,13 +2151,12 @@
           await createMessage(state.activeThreadId, "user", text, attachment);
           const acc = state.accounts.find((a) => a.id === state.session?.accountId);
           if (acc) {
-            await upsertAccount({ ...acc, lastActiveAt: Date.now() });
+            upsertLocalAccount({ ...acc, lastActiveAt: Date.now() });
           }
           scrollConversations();
         });
       }
 
-      // Image pickers & voice note controls (visitor + console)
       document.querySelectorAll("[data-pick-image]").forEach((btn) => {
         btn.addEventListener("click", () => {
           const target = btn.getAttribute("data-pick-image");
@@ -2022,7 +2173,7 @@
             e.target.value = "";
             if (!file) return;
             try {
-              const compressed = await compressImageFile(file, 1024, 0.78);
+              const compressed = await compressImageFile(file, 1024, 0.72);
               if (target === "console") {
                 state.consoleAttachment = compressed;
               } else {
@@ -2050,8 +2201,7 @@
 
       document.querySelectorAll("[data-start-voice]").forEach((btn) => {
         btn.addEventListener("click", () => {
-          const target = btn.getAttribute("data-start-voice");
-          startVoiceRecording(target);
+          startVoiceRecording(btn.getAttribute("data-start-voice"));
         });
       });
 
@@ -2085,7 +2235,6 @@
         });
       });
 
-      // Console gate & section navigation events
       const consolePassInp = document.getElementById("console-pass-input");
       if (consolePassInp) {
         consolePassInp.addEventListener("input", (e) => {
@@ -2119,12 +2268,12 @@
       });
 
       document.querySelectorAll("[data-console-thread]").forEach((btn) => {
-        btn.addEventListener("click", async () => {
+        btn.addEventListener("click", () => {
           const id = btn.getAttribute("data-console-thread");
           state.selectedThreadId = id;
           const thr = state.threads.find((t) => t.id === id);
           if (thr && thr.unreadCount > 0) {
-            await upsertThread({ ...thr, unreadCount: 0 });
+            upsertLocalThread({ ...thr, unreadCount: 0 });
           }
           render();
           scrollConversations();
@@ -2136,8 +2285,16 @@
         pulseBtn.addEventListener("click", async () => {
           const thr = state.threads.find((t) => t.id === state.selectedThreadId);
           if (!thr) return;
-          await upsertThread({ ...thr, thinkingPulse: !thr.thinkingPulse });
+          const nextPulse = !thr.thinkingPulse;
+          upsertLocalThread({ ...thr, thinkingPulse: nextPulse });
           render();
+          await publishNtfyEvent(state.settings.outTopic, {
+            id: `evt_pulse_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            kind: "pulse",
+            threadId: thr.id,
+            thinkingPulse: nextPulse,
+            createdAt: Date.now()
+          });
         });
       }
 
@@ -2171,21 +2328,12 @@
 
       const settingsForm = document.getElementById("console-settings-form");
       if (settingsForm) {
-        settingsForm.addEventListener("submit", async (e) => {
+        settingsForm.addEventListener("submit", (e) => {
           e.preventDefault();
           const p = document.getElementById("settings-passcode")?.value || "1990";
-          const fb = document.getElementById("settings-fb-json")?.value || "";
-          state.settingsPassDraft = p;
-          state.firebaseOverrideDraft = fb;
-          await saveConsoleSettings(p, fb);
-        });
-      }
-
-      const copySnippetBtn = document.getElementById("copy-gh-snippet");
-      if (copySnippetBtn) {
-        copySnippetBtn.addEventListener("click", () => {
-          const text = `<!-- GitHub Pages: commit this file as index.html at the root of your repo -->\n<!-- Settings -> Pages -> Deploy from branch (main / root) -->\n<!-- Visitor URL: https://<username>.github.io/<repo>/ -->\n<!-- Console URL: https://<username>.github.io/<repo>/#console -->`;
-          copyText(text, "Deployment snippet copied");
+          const inT = document.getElementById("settings-in-topic")?.value || IN_TOPIC;
+          const outT = document.getElementById("settings-out-topic")?.value || OUT_TOPIC;
+          saveConsoleSettings(p, inT, outT);
         });
       }
     }
@@ -2203,11 +2351,11 @@
       if (e.key === "Escape") closeLightbox();
     });
 
-    // Boot
+    // Safe immediate boot
     try {
       loadLocalState();
       render();
-      initCloudBackend();
+      connectNtfyStreams();
     } catch (err) {
       const root = document.getElementById("app");
       if (root) {
