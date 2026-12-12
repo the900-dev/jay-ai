@@ -2,2640 +2,1462 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#FFFFFF" />
-  <title>JAY // AI</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['-apple-system', 'BlinkMacSystemFont', 'Inter', 'system-ui', 'sans-serif'],
-            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace']
-          },
-          colors: {
-            imsgBlue: '#007AFF',
-            imsgBlueDark: '#0062CC',
-            imsgGray: '#E9E9EB',
-            iosCanvas: '#FFFFFF',
-            iosGrouped: '#F2F2F7',
-            iosInk: '#111113',
-            iosMuted: '#6E6E73',
-            goldAccent: '#C59B27',
-            goldBright: '#D4AF37',
-            burgundyAccent: '#6E1D30'
-          }
-        }
-      }
-    };
-  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Gagashe AI</title>
   <style>
     :root {
-      --safe-top: env(safe-area-inset-top, 0px);
-      --safe-bottom: env(safe-area-inset-bottom, 0px);
-      --safe-left: env(safe-area-inset-left, 0px);
-      --safe-right: env(safe-area-inset-right, 0px);
+      --bg: #f2f2f7;
+      --surface: #ffffff;
+      --surface-translucent: rgba(255, 255, 255, 0.88);
+      --border: rgba(60, 60, 67, 0.14);
+      --text: #111114;
+      --muted: #6e6e73;
+      --blue: #007aff;
+      --incoming: #e9e9eb;
+      --gold: #c59b27;
+      --danger: #ff3b30;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
     }
 
     html, body {
       margin: 0;
       padding: 0;
       height: 100%;
-      background-color: #FFFFFF;
-      color: #111113;
-      font-family: -apple-system, BlinkMacSystemFont, 'Inter', system-ui, sans-serif;
-      -webkit-font-smoothing: antialiased;
-      -webkit-tap-highlight-color: transparent;
-      overscroll-behavior-y: none;
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overflow: hidden;
     }
 
-    /* Full dynamic viewport height for iOS Safari / Chrome keyboards */
-    .app-dvh {
-      height: 100vh;
+    .app {
       height: 100dvh;
+      max-width: 540px;
+      margin: 0 auto;
+      background: var(--surface);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      box-shadow: 0 0 40px rgba(0, 0, 0, 0.06);
     }
 
-    .min-app-dvh {
-      min-height: 100vh;
-      min-height: 100dvh;
+    .hidden {
+      display: none !important;
     }
 
-    .safe-top {
-      padding-top: max(0.5rem, var(--safe-top));
+    /* Auth Gate */
+    .auth-screen {
+      flex: 1;
+      overflow-y: auto;
+      padding: calc(env(safe-area-inset-top) + 28px) 22px calc(env(safe-area-inset-bottom) + 24px);
+      background: linear-gradient(180deg, #ffffff 0%, #f2f2f7 100%);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 18px;
     }
 
-    .safe-bottom {
-      padding-bottom: max(0.55rem, var(--safe-bottom));
+    .brand-badge {
+      width: 58px;
+      height: 58px;
+      border-radius: 50%;
+      margin: 0 auto 4px;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 18px;
+      background: #111114;
+      color: #ffffff;
+      border: 2.5px solid var(--gold);
+      letter-spacing: -0.03em;
     }
 
-    .momentum-scroll {
-      -webkit-overflow-scrolling: touch;
-      overscroll-behavior: contain;
+    .auth-title {
+      text-align: center;
+      margin: 0;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
     }
 
-    /* Prevent iOS Safari auto-zoom on focus by guaranteeing >= 16px */
-    input, textarea, select {
-      font-size: 16px !important;
+    .auth-sub {
+      text-align: center;
+      margin: 4px 0 0;
+      font-size: 14px;
+      color: var(--muted);
     }
 
-    /* Translucent frosted navigation & composer bars */
-    .frosted-bar {
-      background-color: rgba(255, 255, 255, 0.84);
-      backdrop-filter: saturate(180%) blur(20px);
-      -webkit-backdrop-filter: saturate(180%) blur(20px);
+    .segmented {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: #e5e5ea;
+      padding: 3px;
+      border-radius: 11px;
+      gap: 3px;
     }
 
-    /* Subtle iMessage scrollbars on desktop */
-    ::-webkit-scrollbar {
-      width: 6px;
-      height: 6px;
-    }
-    ::-webkit-scrollbar-track {
+    .segmented button {
+      border: 0;
       background: transparent;
-    }
-    ::-webkit-scrollbar-thumb {
-      background: rgba(17, 17, 19, 0.16);
-      border-radius: 9999px;
-    }
-    ::-webkit-scrollbar-thumb:hover {
-      background: rgba(17, 17, 19, 0.3);
+      padding: 8px 10px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
     }
 
-    /* Authentic iMessage speech bubbles with corner tails */
-    .bubble-out {
+    .segmented button.active {
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+    }
+
+    .saved-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .chip {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+
+    .field {
+      width: 100%;
+      border: 1px solid var(--border);
+      background: #f9f9fb;
+      color: var(--text);
+      border-radius: 11px;
+      padding: 11px 12px;
+      font-size: 15px;
+      outline: none;
+    }
+
+    .field:focus {
+      border-color: var(--blue);
+      background: #ffffff;
+    }
+
+    .primary-btn {
+      border: 0;
+      border-radius: 12px;
+      background: var(--blue);
+      color: #ffffff;
+      font-size: 15px;
+      font-weight: 600;
+      padding: 12px 14px;
+      cursor: pointer;
+    }
+
+    .auth-error {
+      color: var(--danger);
+      font-size: 13px;
+      min-height: 18px;
+      text-align: center;
+    }
+
+    /* Header */
+    .topbar {
+      padding: calc(env(safe-area-inset-top) + 8px) 12px 9px;
+      background: var(--surface-translucent);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-bottom: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: 44px 1fr 44px;
+      align-items: center;
+      z-index: 10;
+      flex-shrink: 0;
+    }
+
+    .icon-btn {
+      border: 0;
+      background: transparent;
+      color: var(--blue);
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      justify-self: center;
+    }
+
+    .header-center {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      min-width: 0;
+    }
+
+    .avatar {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-size: 13px;
+      font-weight: 800;
+      background: #111114;
+      color: #ffffff;
+      border: 2px solid var(--gold);
+    }
+
+    .header-name {
+      font-size: 12px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .verified-dot {
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: #e9e4d3;
+      color: #8c6d1f;
+      font-size: 9px;
+      display: inline-grid;
+      place-items: center;
+      font-weight: 800;
+    }
+
+    /* Message Stack */
+    .messages-wrap {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 14px 12px;
+      background: var(--surface);
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .session-banner {
+      text-align: center;
+      font-size: 12px;
+      color: var(--muted);
+      margin: 2px 0 16px;
+    }
+
+    .session-banner span {
+      text-decoration: underline;
+    }
+
+    .message-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      width: 100%;
+    }
+
+    .msg-row {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      flex-shrink: 0;
+    }
+
+    .msg-row.user {
+      align-items: flex-end;
+    }
+
+    .msg-row.ai {
+      align-items: flex-start;
+    }
+
+    .bubble {
       position: relative;
-      background-color: #007AFF;
-      color: #FFFFFF;
-      border-radius: 20px 20px 6px 20px;
+      max-width: 78%;
+      padding: 9px 14px;
+      border-radius: 19px;
+      font-size: 15.5px;
+      line-height: 1.38;
+      word-wrap: break-word;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
     }
-    .bubble-out::after {
-      content: "";
+
+    .msg-row.user .bubble {
+      background: var(--blue);
+      color: #ffffff;
+      border-bottom-right-radius: 5px;
+    }
+
+    .msg-row.ai .bubble {
+      background: var(--incoming);
+      color: var(--text);
+      border-bottom-left-radius: 5px;
+    }
+
+    .bubble img.chat-img {
+      display: block;
+      max-width: 220px;
+      max-height: 260px;
+      border-radius: 13px;
+      cursor: pointer;
+    }
+
+    .voice-box {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 175px;
+    }
+
+    .voice-play {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 0;
+      background: rgba(255, 255, 255, 0.24);
+      color: inherit;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      font-size: 11px;
+    }
+
+    .msg-row.ai .voice-play {
+      background: rgba(0, 0, 0, 0.08);
+    }
+
+    .voice-range {
+      flex: 1;
+      accent-color: currentColor;
+      height: 4px;
+    }
+
+    .voice-dur {
+      font-size: 11px;
+      opacity: 0.85;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .meta {
+      margin-top: 3px;
+      font-size: 11px;
+      color: var(--muted);
+      padding: 0 4px;
+    }
+
+    .typing-dots {
+      display: inline-flex;
+      gap: 4px;
+      padding: 3px 2px;
+    }
+
+    .typing-dots span {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #8e8e93;
+      animation: bounce 1.2s infinite ease-in-out;
+    }
+
+    .typing-dots span:nth-child(2) { animation-delay: 0.16s; }
+    .typing-dots span:nth-child(3) { animation-delay: 0.32s; }
+
+    @keyframes bounce {
+      0%, 80%, 100% { transform: translateY(0); opacity: 0.45; }
+      40% { transform: translateY(-4px); opacity: 1; }
+    }
+
+    /* Composer */
+    .composer-area {
+      padding: 8px 10px calc(env(safe-area-inset-bottom) + 6px);
+      background: var(--surface-translucent);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .composer-row {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+    }
+
+    .plus-circle {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 0;
+      background: #e9e9eb;
+      color: #3a3a3c;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      margin-bottom: 2px;
+    }
+
+    .input-pill {
+      flex: 1;
+      display: flex;
+      align-items: flex-end;
+      gap: 4px;
+      border: 1px solid #d1d1d6;
+      border-radius: 20px;
+      padding: 3px 4px 3px 13px;
+      background: #ffffff;
+      min-height: 38px;
+    }
+
+    .input-pill textarea {
+      flex: 1;
+      border: 0;
+      outline: none;
+      resize: none;
+      background: transparent;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 15.5px;
+      line-height: 1.32;
+      max-height: 110px;
+      padding: 6px 0;
+    }
+
+    .input-pill textarea::placeholder {
+      color: #a1a1a6;
+    }
+
+    .mic-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 0;
+      background: transparent;
+      color: #636366;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .mic-btn.recording {
+      color: var(--danger);
+      background: rgba(255, 59, 48, 0.12);
+    }
+
+    .send-circle {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 0;
+      background: var(--blue);
+      color: #ffffff;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .send-circle:active {
+      transform: scale(0.94);
+    }
+
+    .footer-row {
+      display: flex;
+      justify-content: flex-end;
+      padding: 5px 4px 0;
+    }
+
+    .manage-link {
+      border: 0;
+      background: transparent;
+      color: #8e8e93;
+      font-size: 11.5px;
+      cursor: pointer;
+      padding: 2px 4px;
+    }
+
+    /* Web Managing Console */
+    .console-view {
       position: absolute;
-      bottom: 0;
-      right: -6px;
-      width: 14px;
-      height: 18px;
-      background-color: #007AFF;
-      border-bottom-left-radius: 14px 12px;
-      clip-path: path("M0 0 C2 10 7 15 14 18 C7 18 2 16 0 12 Z");
-      pointer-events: none;
+      inset: 0;
+      background: var(--bg);
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
     }
 
-    .bubble-in {
-      position: relative;
-      background-color: #E9E9EB;
-      color: #111113;
-      border-radius: 20px 20px 20px 6px;
-    }
-    .bubble-in::after {
-      content: "";
-      position: absolute;
-      bottom: 0;
-      left: -6px;
-      width: 14px;
-      height: 18px;
-      background-color: #E9E9EB;
-      clip-path: path("M14 0 C12 10 7 15 0 18 C7 18 12 16 14 12 Z");
-      pointer-events: none;
+    .console-bar {
+      padding: calc(env(safe-area-inset-top) + 10px) 14px 10px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
     }
 
-    /* Subtle warm gold + burgundy avatar ring */
-    .jay-avatar-ring {
-      background: linear-gradient(135deg, #D4AF37 0%, #C59B27 52%, #6E1D30 100%);
-      padding: 2px;
+    .console-title {
+      font-size: 15px;
+      font-weight: 700;
     }
 
-    /* Animated three-dot iMessage typing indicator */
-    @keyframes imsgTypingDot {
-      0%, 60%, 100% {
-        transform: translateY(0);
-        opacity: 0.38;
-      }
-      30% {
-        transform: translateY(-4px);
-        opacity: 0.95;
-      }
-    }
-    .typing-dot-1 { animation: imsgTypingDot 1.3s ease-in-out infinite 0s; }
-    .typing-dot-2 { animation: imsgTypingDot 1.3s ease-in-out infinite 0.18s; }
-    .typing-dot-3 { animation: imsgTypingDot 1.3s ease-in-out infinite 0.36s; }
-
-    @keyframes caretBlink {
-      0%, 49% { opacity: 1; }
-      50%, 100% { opacity: 0; }
-    }
-    .stream-caret {
-      display: inline-block;
-      width: 2px;
-      height: 15px;
-      margin-left: 2px;
-      vertical-align: -2px;
-      background-color: #C59B27;
-      border-radius: 9999px;
-      animation: caretBlink 0.9s infinite;
+    .text-btn {
+      border: 0;
+      background: transparent;
+      color: var(--blue);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 4px 6px;
     }
 
-    @keyframes recPulse {
-      0%, 100% { opacity: 0.45; transform: scale(0.92); }
-      50% { opacity: 1; transform: scale(1.15); }
+    .console-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
     }
-    .rec-dot { animation: recPulse 1.1s ease-in-out infinite; }
+
+    .thread-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .thread-item strong {
+      font-size: 14px;
+    }
+
+    .thread-item span {
+      font-size: 12.5px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .console-thread {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: var(--surface);
+    }
+
+    .console-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      background: #f9f9fb;
+      flex-shrink: 0;
+    }
+
+    .pill-toggle {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .pill-toggle.active {
+      background: var(--blue);
+      color: #ffffff;
+      border-color: var(--blue);
+    }
+
+    /* Lightbox */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.92);
+      z-index: 60;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+    }
+
+    .lightbox img {
+      max-width: 100%;
+      max-height: 90dvh;
+      border-radius: 12px;
+    }
   </style>
 </head>
-<body class="bg-iosCanvas text-iosInk selection:bg-imsgBlue/20 selection:text-iosInk overflow-x-hidden">
-  <!-- Main Application Mount -->
-  <div id="app" class="min-app-dvh flex flex-col"></div>
+<body>
+  <div class="app">
+    <!-- Auth Gate -->
+    <section id="authScreen" class="auth-screen">
+      <div>
+        <div class="brand-badge">G//</div>
+        <h1 class="auth-title">Gagashe AI</h1>
+        <p class="auth-sub">Enter your email and 3 personal keys to continue.</p>
+      </div>
 
-  <!-- Fullscreen Image Lightbox -->
-  <div id="lightbox-modal" class="hidden fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4 safe-top safe-bottom">
-    <button
-      type="button"
-      id="lightbox-close"
-      class="absolute top-4 right-4 min-h-[44px] min-w-[44px] rounded-full bg-white/15 px-4 text-sm font-semibold text-white hover:bg-white/25 transition flex items-center justify-center"
-    >
-      Done
-    </button>
-    <img id="lightbox-img" src="" alt="Expanded attachment" class="max-w-full max-h-[86dvh] rounded-2xl shadow-2xl object-contain" />
+      <div class="segmented">
+        <button id="tabSignIn" type="button" class="active">Sign In</button>
+        <button id="tabCreate" type="button">Create Account</button>
+      </div>
+
+      <div id="savedAccounts" class="saved-chips"></div>
+
+      <form id="authForm" class="card">
+        <input id="authEmail" class="field" type="email" placeholder="Email address" autocomplete="email" required />
+        <input id="authKey1" class="field" type="password" placeholder="Key 1" required />
+        <input id="authKey2" class="field" type="password" placeholder="Key 2" required />
+        <input id="authKey3" class="field" type="password" placeholder="Key 3" required />
+        <button id="authSubmit" class="primary-btn" type="submit">Sign In</button>
+        <div id="authError" class="auth-error"></div>
+      </form>
+
+      <div class="footer-row" style="justify-content:center;">
+        <button id="openManageFromAuth" class="manage-link" type="button">Web Managing</button>
+      </div>
+    </section>
+
+    <!-- Main Chat View -->
+    <section id="chatScreen" class="hidden" style="display:flex;flex-direction:column;height:100%;">
+      <header class="topbar">
+        <button id="switchAccountBtn" class="icon-btn" type="button" aria-label="Accounts">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="15 18 9 12 15 6"></polyline>
+          </svg>
+        </button>
+
+        <div class="header-center">
+          <div class="avatar">G//</div>
+          <div class="header-name">
+            Gagashe AI
+            <span class="verified-dot">&#10003;</span>
+          </div>
+        </div>
+
+        <button id="topAttachBtn" class="icon-btn" type="button" aria-label="Attach image">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round">
+            <line x1="12" y1="5" x2="12" y2="19"></line>
+            <line x1="5" y1="12" x2="19" y2="12"></line>
+          </svg>
+        </button>
+      </header>
+
+      <main id="chatScroll" class="messages-wrap">
+        <div id="sessionBanner" class="session-banner"></div>
+        <div id="messageStack" class="message-stack"></div>
+      </main>
+
+      <footer class="composer-area">
+        <input id="imageInput" type="file" accept="image/*" class="hidden" />
+        <div class="composer-row">
+          <button id="attachBtn" class="plus-circle" type="button" aria-label="Upload photo">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+          </button>
+
+          <div class="input-pill">
+            <textarea id="msgInput" rows="1" placeholder="Gagashe AI"></textarea>
+            <button id="micBtn" class="mic-btn" type="button" aria-label="Record voice note">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="9" y="2" width="6" height="12" rx="3"></rect>
+                <path d="M5 10a7 7 0 0 0 14 0"></path>
+                <line x1="12" y1="17" x2="12" y2="21"></line>
+              </svg>
+            </button>
+            <button id="sendBtn" class="send-circle" type="button" aria-label="Send">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="12" y1="19" x2="12" y2="5"></line>
+                <polyline points="6 11 12 5 18 11"></polyline>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div class="footer-row">
+          <button id="openManageBtn" class="manage-link" type="button">Web Managing</button>
+        </div>
+      </footer>
+    </section>
+
+    <!-- Web Managing Console -->
+    <aside id="consoleView" class="console-view hidden">
+      <div class="console-bar">
+        <button id="consoleBackBtn" class="text-btn" type="button">Close</button>
+        <div class="console-title">Web Managing</div>
+        <button id="consoleSettingsBtn" class="text-btn" type="button">Config</button>
+      </div>
+
+      <!-- Passcode Gate -->
+      <div id="consoleLock" class="console-body">
+        <form id="consoleUnlockForm" class="card">
+          <input id="consolePassInput" class="field" type="password" placeholder="Passcode" required />
+          <button class="primary-btn" type="submit">Unlock</button>
+          <div id="consoleLockErr" class="auth-error"></div>
+        </form>
+      </div>
+
+      <!-- Inbox -->
+      <div id="consoleInbox" class="console-body hidden"></div>
+
+      <!-- Active Thread -->
+      <div id="consoleThread" class="console-thread hidden">
+        <div class="console-controls">
+          <span id="activeThreadLabel" style="font-size:12.5px;font-weight:600;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+          <button id="typingToggleBtn" class="pill-toggle" type="button">Thinking…</button>
+        </div>
+        <div id="consoleScroll" class="messages-wrap">
+          <div id="consoleStack" class="message-stack"></div>
+        </div>
+        <div class="composer-area">
+          <div class="composer-row">
+            <div class="input-pill">
+              <textarea id="consoleInput" rows="1" placeholder="Gagashe AI"></textarea>
+              <button id="consoleSendBtn" class="send-circle" type="button" aria-label="Send">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="12" y1="19" x2="12" y2="5"></line>
+                  <polyline points="6 11 12 5 18 11"></polyline>
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Relay Settings -->
+      <div id="consoleSettings" class="console-body hidden">
+        <form id="settingsForm" class="card">
+          <input id="cfgInTopic" class="field" type="text" placeholder="Inbound topic" required />
+          <input id="cfgOutTopic" class="field" type="text" placeholder="Outbound topic" required />
+          <input id="cfgPasscode" class="field" type="text" placeholder="Console passcode" required />
+          <button class="primary-btn" type="submit">Save Config</button>
+        </form>
+      </div>
+    </aside>
+
+    <!-- Image Lightbox -->
+    <div id="lightbox" class="lightbox hidden">
+      <img id="lightboxImg" alt="Preview" />
+    </div>
   </div>
 
-  <!-- Non-blocking Toast Stack -->
-  <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none px-4 w-full max-w-sm"></div>
-
   <script>
-    // =========================================================================
-    // 1. CONSTANTS, NTFY RELAY TOPICS & APPLICATION STATE
-    // =========================================================================
-    const NTFY_ORIGIN = "https://ntfy.sh";
-    const IN_TOPIC = "jay-twin-in-9f4k2x8m7q1p";
-    const OUT_TOPIC = "jay-twin-out-3v8n6r2w5z9c";
-    const INLINE_JSON_LIMIT_BYTES = 3072; // 3 KB threshold before PUT upload
-    const MAX_MEDIA_BYTES = 450 * 1024;
-    const MAX_RECORD_SECONDS = 30;
+    (function () {
+      "use strict";
 
-    const STORAGE_KEYS = {
-      ACCOUNTS: "jay_twin_accounts_v3",
-      THREADS: "jay_twin_threads_v3",
-      MESSAGES: "jay_twin_messages_v3",
-      SEEN_EVENTS: "jay_twin_seen_events_v3",
-      SESSION: "jay_twin_session_v3",
-      SETTINGS: "jay_twin_settings_v3"
-    };
+      const STORAGE_KEY = "gagashe_ai_state_v3";
+      const DEFAULT_CONFIG = {
+        inTopic: "jay-twin-in-9f4k2x8m7q1p",
+        outTopic: "jay-twin-out-3v8n6r2w5z9c",
+        passcode: "1990"
+      };
 
-    const DEFAULT_SETTINGS = {
-      consolePasscode: "1990",
-      inTopic: IN_TOPIC,
-      outTopic: OUT_TOPIC,
-      updatedAt: 0
-    };
+      const state = loadState();
+      const seenIds = new Set();
+      let authMode = "signin";
+      let consoleUnlocked = false;
+      let consoleSubView = "inbox";
+      let activeThreadEmail = null;
+      let typingActive = false;
+      let remoteTyping = false;
+      let sseIn = null;
+      let sseOut = null;
+      let pollTimer = null;
+      let mediaRecorder = null;
+      let audioChunks = [];
+      let recStart = 0;
 
-    const WAVEFORM_BARS = [30, 68, 44, 88, 56, 94, 40, 76, 62, 100, 48, 82, 38, 72, 58, 90, 46, 70, 52, 84, 36, 64, 42, 74];
-    const broadcastChannel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("jay_twin_ntfy_sync_v3") : null;
+      const el = (id) => document.getElementById(id);
 
-    function isConsoleRoute() {
-      const hash = (window.location.hash || "").toLowerCase();
-      const params = new URLSearchParams(window.location.search);
-      return hash === "#console" || hash.startsWith("#console?") || params.get("view") === "console";
-    }
-
-    const state = {
-      route: isConsoleRoute() ? "console" : "visitor",
-      // 3-Key Auth Gate state
-      authTab: "create", // "create" | "signin"
-      authForm: {
-        username: "",
-        keys: ["", "", ""],
-        showKeys: [false, false, false]
-      },
-      authError: "",
-      // Active Visitor Chat state
-      session: null, // { accountId, username }
-      activeThreadId: null,
-      mobileDrawerOpen: false,
-      visitorDraft: "",
-      visitorAttachment: null,
-      // Synced data persisted in localStorage
-      accounts: [],
-      threads: [],
-      messages: [],
-      seenEventIds: new Set(),
-      settings: { ...DEFAULT_SETTINGS },
-      // Token streaming state
-      streamedIds: new Set(),
-      streamingMap: {},
-      // Web Managing Console state
-      consoleUnlocked: false,
-      consolePassInput: "",
-      consolePassError: "",
-      consoleSection: "threads", // "threads" | "settings"
-      selectedThreadId: null,
-      consoleMobilePane: "list", // "list" | "chat" (single-column mobile UX)
-      consoleDraft: "",
-      consoleAttachment: null,
-      settingsPassDraft: "1990",
-      settingsInTopicDraft: IN_TOPIC,
-      settingsOutTopicDraft: OUT_TOPIC,
-      // Live SSE status
-      sseStatus: {
-        in: "connecting",
-        out: "connecting"
-      },
-      // Active 30s voice recording state
-      recording: null
-    };
-
-    let inEventSource = null;
-    let outEventSource = null;
-    let inReconnectTimer = null;
-    let outReconnectTimer = null;
-    let mediaRecorder = null;
-    let mediaStream = null;
-    let recordedChunks = [];
-    let recordingTimer = null;
-    let recordingCancelFlag = false;
-    let activeAudioEl = null;
-    let activeAudioMsgId = null;
-    let activeAudioRaf = null;
-
-    // =========================================================================
-    // 2. ESCAPING, FORMATTING & CLIENT-SIDE MEDIA COMPRESSION
-    // =========================================================================
-    function escapeHtml(value) {
-      return String(value ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;");
-    }
-
-    function normalizeUsername(name) {
-      return String(name || "").trim().toLowerCase();
-    }
-
-    function sanitizeTopic(topic, fallback) {
-      const cleaned = String(topic || "")
-        .trim()
-        .replace(/[^a-zA-Z0-9_-]/g, "");
-      return cleaned || fallback;
-    }
-
-    function utf8ByteLength(str) {
-      try {
-        return new TextEncoder().encode(String(str || "")).length;
-      } catch {
-        return String(str || "").length;
-      }
-    }
-
-    function formatTime(ts) {
-      if (!ts) return "";
-      try {
-        return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-      } catch {
-        return "";
-      }
-    }
-
-    function formatRelative(ts) {
-      if (!ts) return "Now";
-      const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
-      if (diffSec < 60) return "Now";
-      if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m`;
-      if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h`;
-      return new Date(ts).toLocaleDateString([], { month: "short", day: "numeric" });
-    }
-
-    function formatDuration(seconds) {
-      const s = Math.max(0, Math.floor(Number(seconds) || 0));
-      const mins = Math.floor(s / 60);
-      const rem = s % 60;
-      return `${mins}:${String(rem).padStart(2, "0")}`;
-    }
-
-    function formatBytes(bytes) {
-      const b = Number(bytes) || 0;
-      if (b < 1024) return `${b} B`;
-      if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
-      return `${(b / (1024 * 1024)).toFixed(2)} MB`;
-    }
-
-    function estimateDataUrlBytes(dataUrl) {
-      const base64 = String(dataUrl || "").split(",")[1] || "";
-      return Math.floor((base64.length * 3) / 4);
-    }
-
-    function dataUrlToBlob(dataUrl, fallbackMime = "application/octet-stream") {
-      const parts = String(dataUrl || "").split(",");
-      const header = parts[0] || "";
-      const base64 = parts[1] || "";
-      const mimeMatch = header.match(/data:([^;]+)/);
-      const mime = mimeMatch ? mimeMatch[1] : fallbackMime;
-      const binary = atob(base64);
-      const bytes = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i += 1) {
-        bytes[i] = binary.charCodeAt(i);
-      }
-      return new Blob([bytes], { type: mime });
-    }
-
-    function compressImageFile(file, maxDim = 1024, quality = 0.72) {
-      return new Promise((resolve, reject) => {
-        if (!file || !file.type.startsWith("image/")) {
-          reject(new Error("Please select a valid image file."));
-          return;
-        }
-        const reader = new FileReader();
-        reader.onerror = () => reject(new Error("Could not read image file."));
-        reader.onload = () => {
-          const img = new Image();
-          img.onerror = () => reject(new Error("Could not decode image."));
-          img.onload = () => {
-            let dim = maxDim;
-            let q = quality;
-            let dataUrl = "";
-            let size = 0;
-
-            for (let attempt = 0; attempt < 4; attempt += 1) {
-              let { width, height } = img;
-              if (width > dim || height > dim) {
-                if (width >= height) {
-                  height = Math.max(1, Math.round((height * dim) / width));
-                  width = dim;
-                } else {
-                  width = Math.max(1, Math.round((width * dim) / height));
-                  height = dim;
-                }
-              }
-              const canvas = document.createElement("canvas");
-              canvas.width = width;
-              canvas.height = height;
-              const ctx = canvas.getContext("2d");
-              if (!ctx) {
-                reject(new Error("Canvas unavailable."));
-                return;
-              }
-              ctx.drawImage(img, 0, 0, width, height);
-              dataUrl = canvas.toDataURL("image/jpeg", q);
-              size = estimateDataUrlBytes(dataUrl);
-              if (size <= MAX_MEDIA_BYTES) break;
-              dim = Math.max(480, Math.round(dim * 0.78));
-              q = Math.max(0.45, q - 0.1);
-            }
-
-            resolve({
-              type: "image",
-              mimeType: "image/jpeg",
-              dataUrl,
-              name: (file.name || "image.jpg").replace(/\.[^.]+$/, "") + ".jpg",
-              size
-            });
-          };
-          img.src = String(reader.result);
-        };
-        reader.readAsDataURL(file);
-      });
-    }
-
-    function pickAudioMimeType() {
-      if (typeof MediaRecorder === "undefined" || typeof MediaRecorder.isTypeSupported !== "function") {
-        return "";
-      }
-      const candidates = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm"];
-      return candidates.find((mime) => MediaRecorder.isTypeSupported(mime)) || "";
-    }
-
-    function stopMediaStreamTracks() {
-      if (recordingTimer) {
-        clearInterval(recordingTimer);
-        recordingTimer = null;
-      }
-      if (mediaStream) {
-        mediaStream.getTracks().forEach((t) => t.stop());
-        mediaStream = null;
-      }
-    }
-
-    async function startVoiceRecording(target) {
-      if (state.recording) return;
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
-        showToast("Voice notes are not supported in this browser", "burgundy");
-        return;
-      }
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        mediaStream = stream;
-        recordedChunks = [];
-        recordingCancelFlag = false;
-
-        const mimeType = pickAudioMimeType();
-        const recorderOpts = mimeType ? { mimeType, audioBitsPerSecond: 24000 } : { audioBitsPerSecond: 24000 };
+      function loadState() {
         try {
-          mediaRecorder = new MediaRecorder(stream, recorderOpts);
-        } catch {
-          mediaRecorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
-        }
-
-        state.recording = {
-          target,
-          startedAt: Date.now(),
-          elapsed: 0
-        };
-
-        mediaRecorder.ondataavailable = (evt) => {
-          if (evt.data && evt.data.size > 0) {
-            recordedChunks.push(evt.data);
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            return {
+              config: { ...DEFAULT_CONFIG, ...(parsed.config || {}) },
+              accounts: parsed.accounts || {},
+              currentEmail: parsed.currentEmail || null,
+              threads: parsed.threads || {},
+              seq: Number(parsed.seq || 0)
+            };
           }
+        } catch (_) {}
+        return {
+          config: { ...DEFAULT_CONFIG },
+          accounts: {},
+          currentEmail: null,
+          threads: {},
+          seq: 0
         };
+      }
 
-        mediaRecorder.onstop = () => {
-          const recMeta = state.recording;
-          const elapsed = recMeta
-            ? Math.min(MAX_RECORD_SECONDS, Math.max(1, recMeta.elapsed || Math.round((Date.now() - recMeta.startedAt) / 1000)))
-            : 1;
-          const cancelled = recordingCancelFlag;
-          const outMime = mediaRecorder?.mimeType || mimeType || "audio/webm";
-          const ext = outMime.includes("mp4") ? "m4a" : "webm";
-          state.recording = null;
-          stopMediaStreamTracks();
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (_) {}
+      }
 
-          if (cancelled || recordedChunks.length === 0) {
-            render();
+      function nextSeq() {
+        state.seq = (Number(state.seq) || 0) + 1;
+        return state.seq;
+      }
+
+      function formatTime(ts) {
+        const d = new Date(ts || Date.now());
+        return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+      }
+
+      function sortMessages(list) {
+        return list.slice().sort((a, b) => (Number(a.ts) - Number(b.ts)) || ((Number(a.seq) || 0) - (Number(b.seq) || 0)));
+      }
+
+      function ensureThread(email) {
+        const key = String(email || "").trim().toLowerCase();
+        if (!key) return [];
+        if (!state.threads[key]) state.threads[key] = [];
+        return state.threads[key];
+      }
+
+      function addMessageLocal(msg) {
+        if (!msg || !msg.id) return false;
+        const email = String(msg.email || "").trim().toLowerCase();
+        if (!email) return false;
+        const list = ensureThread(email);
+        const existing = list.find((item) => item.id === msg.id);
+        if (existing) {
+          existing.status = msg.status || existing.status;
+          return false;
+        }
+        seenIds.add(msg.id);
+        list.push({
+          id: msg.id,
+          email,
+          sender: msg.sender === "ai" ? "ai" : "user",
+          type: msg.type || "text",
+          text: msg.text || "",
+          media: msg.media || "",
+          duration: Number(msg.duration || 0),
+          ts: Number(msg.ts || Date.now()),
+          seq: Number(msg.seq || 0),
+          status: msg.status || "Delivered"
+        });
+        state.threads[email] = sortMessages(list);
+        saveState();
+        return true;
+      }
+
+      async function publishRelay(topic, payloadObj) {
+        const url = "https://ntfy.sh/" + encodeURIComponent(topic);
+        const raw = JSON.stringify(payloadObj);
+        try {
+          if (raw.length > 3000) {
+            await fetch(url, {
+              method: "PUT",
+              headers: { "Filename": "payload.json" },
+              body: new Blob([raw], { type: "application/json" })
+            });
+          } else {
+            await fetch(url, {
+              method: "POST",
+              headers: { "Content-Type": "text/plain;charset=UTF-8" },
+              body: raw
+            });
+          }
+        } catch (_) {}
+      }
+
+      async function handleIncomingEvent(rawEvent) {
+        try {
+          const outer = typeof rawEvent === "string" ? JSON.parse(rawEvent) : rawEvent;
+          if (!outer || outer.event !== "message") return;
+
+          let bodyText = outer.message || "";
+          if (outer.attachment && outer.attachment.url) {
+            const resp = await fetch(outer.attachment.url);
+            bodyText = await resp.text();
+          }
+          if (!bodyText || bodyText[0] !== "{") return;
+
+          const data = JSON.parse(bodyText);
+          if (data.kind === "account_created" && data.email && Array.isArray(data.keys)) {
+            const k = data.email.toLowerCase();
+            if (!state.accounts[k]) {
+              state.accounts[k] = data.keys;
+              ensureThread(k);
+              saveState();
+              renderSavedChips();
+              renderConsoleInbox();
+            }
             return;
           }
 
-          const blob = new Blob(recordedChunks, { type: outMime });
-          const reader = new FileReader();
-          reader.onloadend = () => {
-            const dataUrl = String(reader.result || "");
-            if (!dataUrl) {
-              render();
-              return;
+          if (data.kind === "typing") {
+            if (!state.currentEmail || data.email === state.currentEmail) {
+              remoteTyping = Boolean(data.active);
+              renderMainChat();
             }
-            const attachment = {
-              type: "audio",
-              mimeType: outMime,
-              dataUrl,
-              name: `voice-note-${elapsed}s.${ext}`,
-              size: blob.size || estimateDataUrlBytes(dataUrl),
-              duration: elapsed
-            };
-            if (target === "console") {
-              state.consoleAttachment = attachment;
+            return;
+          }
+
+          if (data.kind === "chat" && data.id) {
+            if (seenIds.has(data.id)) return;
+            const added = addMessageLocal(data);
+            if (added) {
+              renderMainChat();
+              renderConsoleInbox();
+              renderConsoleThread();
+            }
+          }
+        } catch (_) {}
+      }
+
+      function openStreams() {
+        try {
+          if (sseIn) sseIn.close();
+          if (sseOut) sseOut.close();
+          sseIn = new EventSource("https://ntfy.sh/" + encodeURIComponent(state.config.inTopic) + "/sse?since=12h");
+          sseOut = new EventSource("https://ntfy.sh/" + encodeURIComponent(state.config.outTopic) + "/sse?since=12h");
+          sseIn.onmessage = (e) => handleIncomingEvent(e.data);
+          sseOut.onmessage = (e) => handleIncomingEvent(e.data);
+        } catch (_) {}
+      }
+
+      async function pollTopic(topic) {
+        try {
+          const res = await fetch("https://ntfy.sh/" + encodeURIComponent(topic) + "/json?poll=1&since=10m", { cache: "no-store" });
+          if (!res.ok) return;
+          const text = await res.text();
+          const lines = text.split("\n");
+          for (let i = 0; i < lines.length; i++) {
+            const line = lines[i].trim();
+            if (line) await handleIncomingEvent(line);
+          }
+        } catch (_) {}
+      }
+
+      function pollNow() {
+        pollTopic(state.config.inTopic);
+        pollTopic(state.config.outTopic);
+      }
+
+      function startPolling() {
+        if (pollTimer) clearInterval(pollTimer);
+        pollNow();
+        pollTimer = setInterval(pollNow, 2000);
+      }
+
+      function createMessage({ email, sender, type = "text", text = "", media = "", duration = 0 }) {
+        const cleanEmail = String(email || "").trim().toLowerCase();
+        if (!cleanEmail) return;
+        const msg = {
+          kind: "chat",
+          id: Date.now() + "-" + Math.random().toString(36).slice(2, 8),
+          email: cleanEmail,
+          sender,
+          type,
+          text,
+          media,
+          duration,
+          ts: Date.now(),
+          seq: nextSeq(),
+          status: sender === "user" ? "Read" : "Delivered"
+        };
+
+        // Instant synchronous render on sender device
+        addMessageLocal(msg);
+        renderMainChat(true);
+        renderConsoleInbox();
+        renderConsoleThread(true);
+
+        const targetTopic = sender === "ai" ? state.config.outTopic : state.config.inTopic;
+        publishRelay(targetTopic, msg);
+      }
+
+      function buildMessageElement(msg, isLastUser) {
+        const row = document.createElement("div");
+        row.className = "msg-row " + msg.sender;
+
+        const bubble = document.createElement("div");
+        bubble.className = "bubble";
+
+        if (msg.type === "image" && msg.media) {
+          const img = document.createElement("img");
+          img.src = msg.media;
+          img.className = "chat-img";
+          img.alt = "Shared photo";
+          img.onclick = () => {
+            el("lightboxImg").src = msg.media;
+            el("lightbox").classList.remove("hidden");
+          };
+          bubble.appendChild(img);
+        } else if (msg.type === "audio" && msg.media) {
+          const box = document.createElement("div");
+          box.className = "voice-box";
+          const audio = new Audio(msg.media);
+          const playBtn = document.createElement("button");
+          playBtn.type = "button";
+          playBtn.className = "voice-play";
+          playBtn.textContent = "▶";
+          const slider = document.createElement("input");
+          slider.type = "range";
+          slider.className = "voice-range";
+          slider.min = "0";
+          slider.max = "100";
+          slider.value = "0";
+          const dur = document.createElement("span");
+          dur.className = "voice-dur";
+          dur.textContent = (msg.duration || 1) + "s";
+
+          playBtn.onclick = () => {
+            if (audio.paused) {
+              audio.play().catch(() => {});
+              playBtn.textContent = "❚❚";
             } else {
-              state.visitorAttachment = attachment;
+              audio.pause();
+              playBtn.textContent = "▶";
             }
-            render();
           };
-          reader.readAsDataURL(blob);
-        };
-
-        mediaRecorder.start(250);
-        recordingTimer = setInterval(() => {
-          if (!state.recording) return;
-          const secs = Math.floor((Date.now() - state.recording.startedAt) / 1000);
-          state.recording.elapsed = Math.min(MAX_RECORD_SECONDS, secs);
-          document.querySelectorAll("[data-rec-timer]").forEach((el) => {
-            el.textContent = formatDuration(state.recording.elapsed);
-          });
-          if (secs >= MAX_RECORD_SECONDS && mediaRecorder && mediaRecorder.state === "recording") {
-            showToast("30-second voice note limit reached");
-            mediaRecorder.stop();
-          }
-        }, 250);
-
-        render();
-      } catch (err) {
-        stopMediaStreamTracks();
-        state.recording = null;
-        const msg = err && err.name === "NotAllowedError"
-          ? "Microphone access was denied"
-          : "Unable to access microphone";
-        showToast(msg, "burgundy");
-        render();
-      }
-    }
-
-    function finishVoiceRecording(cancel = false) {
-      recordingCancelFlag = cancel;
-      if (mediaRecorder && mediaRecorder.state === "recording") {
-        mediaRecorder.stop();
-      } else {
-        stopMediaStreamTracks();
-        state.recording = null;
-        render();
-      }
-    }
-
-    function getAttachmentSrc(att) {
-      if (!att) return "";
-      return att.url || att.dataUrl || "";
-    }
-
-    function openLightbox(src) {
-      const modal = document.getElementById("lightbox-modal");
-      const img = document.getElementById("lightbox-img");
-      if (!modal || !img || !src) return;
-      img.src = src;
-      modal.classList.remove("hidden");
-    }
-
-    function closeLightbox() {
-      const modal = document.getElementById("lightbox-modal");
-      const img = document.getElementById("lightbox-img");
-      if (!modal) return;
-      modal.classList.add("hidden");
-      if (img) img.src = "";
-    }
-
-    function updateAudioPlayerDom(msgId, playing, currentTime, totalDuration) {
-      const card = document.querySelector(`[data-audio-card="${msgId}"]`);
-      if (!card) return;
-      const isOutgoing = card.dataset.audioRole === "outgoing";
-      const playIcon = card.querySelector("[data-icon-play]");
-      const pauseIcon = card.querySelector("[data-icon-pause]");
-      const timeLabel = card.querySelector("[data-audio-time]");
-      const progress = totalDuration > 0 ? Math.min(1, Math.max(0, currentTime / totalDuration)) : 0;
-      const activeBars = Math.round(progress * WAVEFORM_BARS.length);
-
-      if (playIcon && pauseIcon) {
-        playIcon.classList.toggle("hidden", playing);
-        pauseIcon.classList.toggle("hidden", !playing);
-      }
-      if (timeLabel) {
-        timeLabel.textContent = `${formatDuration(currentTime)} / ${formatDuration(totalDuration)}`;
-      }
-      card.querySelectorAll("[data-wave-bar]").forEach((bar, i) => {
-        if (isOutgoing) {
-          bar.classList.toggle("bg-white", i < activeBars);
-          bar.classList.toggle("bg-white/40", i >= activeBars);
-        } else {
-          bar.classList.toggle("bg-imsgBlue", i < activeBars);
-          bar.classList.toggle("bg-black/20", i >= activeBars);
-        }
-      });
-      const scrub = card.querySelector("[data-audio-scrub]");
-      if (scrub) {
-        scrub.value = String(Math.round(progress * 100));
-      }
-    }
-
-    function stopActiveAudio() {
-      if (activeAudioRaf) {
-        cancelAnimationFrame(activeAudioRaf);
-        activeAudioRaf = null;
-      }
-      if (activeAudioEl) {
-        const prevId = activeAudioMsgId;
-        const prevDur = Number(activeAudioEl.dataset.fallbackDuration) || 0;
-        activeAudioEl.pause();
-        activeAudioEl = null;
-        activeAudioMsgId = null;
-        if (prevId) updateAudioPlayerDom(prevId, false, 0, prevDur);
-      }
-    }
-
-    function toggleVoicePlayback(msgId) {
-      const msg = state.messages.find((m) => m.id === msgId);
-      const src = getAttachmentSrc(msg?.attachment);
-      if (!msg || !msg.attachment || msg.attachment.type !== "audio" || !src) return;
-      const fallbackDur = Number(msg.attachment.duration) || 0;
-
-      if (activeAudioEl && activeAudioMsgId === msgId) {
-        if (activeAudioEl.paused) {
-          activeAudioEl.play().catch(() => showToast("Playback unavailable", "burgundy"));
-        } else {
-          activeAudioEl.pause();
-          const dur = Number.isFinite(activeAudioEl.duration) && activeAudioEl.duration > 0 ? activeAudioEl.duration : fallbackDur;
-          updateAudioPlayerDom(msgId, false, activeAudioEl.currentTime, dur);
-        }
-        return;
-      }
-
-      stopActiveAudio();
-      const audio = new Audio(src);
-      audio.dataset.fallbackDuration = String(fallbackDur);
-      activeAudioEl = audio;
-      activeAudioMsgId = msgId;
-
-      const tick = () => {
-        if (!activeAudioEl || activeAudioMsgId !== msgId) return;
-        const dur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : fallbackDur;
-        updateAudioPlayerDom(msgId, !audio.paused, audio.currentTime, dur);
-        if (!audio.paused) {
-          activeAudioRaf = requestAnimationFrame(tick);
-        }
-      };
-
-      audio.addEventListener("play", () => {
-        activeAudioRaf = requestAnimationFrame(tick);
-      });
-      audio.addEventListener("ended", () => {
-        const dur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : fallbackDur;
-        updateAudioPlayerDom(msgId, false, 0, dur);
-        activeAudioEl = null;
-        activeAudioMsgId = null;
-      });
-      audio.play().catch(() => showToast("Unable to play voice note", "burgundy"));
-    }
-
-    function formatAttachmentSummary(attachment) {
-      if (!attachment) return "";
-      if (attachment.type === "image") return "Photo";
-      if (attachment.type === "audio") return `Voice note (${formatDuration(attachment.duration || 0)})`;
-      return "";
-    }
-
-    function keySignature(k1, k2, k3) {
-      return [k1, k2, k3].map((k) => String(k || "").trim()).join("\u241F");
-    }
-
-    function showToast(message, variant = "default") {
-      const host = document.getElementById("toast-container");
-      if (!host) return;
-      const node = document.createElement("div");
-      const dotColor = variant === "burgundy" ? "bg-burgundyAccent" : "bg-goldAccent";
-      node.className = "pointer-events-auto rounded-full border border-black/10 bg-white/95 backdrop-blur-md px-4 py-2 text-xs font-medium text-iosInk shadow-lg flex items-center gap-2 transition-all duration-300";
-      node.innerHTML = `<span class="h-2 w-2 rounded-full ${dotColor} shrink-0"></span><span>${escapeHtml(message)}</span>`;
-      host.appendChild(node);
-      setTimeout(() => {
-        node.style.opacity = "0";
-        node.style.transform = "translateY(-6px)";
-        setTimeout(() => node.remove(), 250);
-      }, 2500);
-    }
-
-    // =========================================================================
-    // 3. PERSISTENT ACCOUNT MEMORY & LOCAL STORAGE
-    // =========================================================================
-    function readJsonStorage(key, fallback) {
-      try {
-        const raw = localStorage.getItem(key);
-        return raw ? JSON.parse(raw) : fallback;
-      } catch {
-        return fallback;
-      }
-    }
-
-    function writeJsonStorage(key, value) {
-      try {
-        localStorage.setItem(key, JSON.stringify(value));
-      } catch {
-        // Ignore storage quota limitations cleanly
-      }
-    }
-
-    function loadLocalState() {
-      state.accounts = readJsonStorage(STORAGE_KEYS.ACCOUNTS, []);
-      state.threads = readJsonStorage(STORAGE_KEYS.THREADS, []);
-      state.messages = readJsonStorage(STORAGE_KEYS.MESSAGES, []);
-      const seenArr = readJsonStorage(STORAGE_KEYS.SEEN_EVENTS, []);
-      state.seenEventIds = new Set(Array.isArray(seenArr) ? seenArr.slice(-500) : []);
-      state.settings = { ...DEFAULT_SETTINGS, ...readJsonStorage(STORAGE_KEYS.SETTINGS, {}) };
-      state.settings.inTopic = sanitizeTopic(state.settings.inTopic, IN_TOPIC);
-      state.settings.outTopic = sanitizeTopic(state.settings.outTopic, OUT_TOPIC);
-      state.settingsPassDraft = state.settings.consolePasscode || "1990";
-      state.settingsInTopicDraft = state.settings.inTopic;
-      state.settingsOutTopicDraft = state.settings.outTopic;
-
-      // Automatically restore active signed-in session across reloads
-      const savedSession = readJsonStorage(STORAGE_KEYS.SESSION, null);
-      if (savedSession && savedSession.accountId && savedSession.username) {
-        state.session = {
-          accountId: savedSession.accountId,
-          username: savedSession.username
-        };
-        ensureActiveThreadForSession();
-      } else if (state.accounts.some((a) => a.keySignature)) {
-        // If signed out with remembered accounts on this device, default to Sign In tab
-        state.authTab = "signin";
-      }
-
-      state.messages.forEach((m) => {
-        if (m.role === "assistant") state.streamedIds.add(m.id);
-      });
-    }
-
-    function persistLocalState(broadcast = true) {
-      writeJsonStorage(STORAGE_KEYS.ACCOUNTS, state.accounts);
-      writeJsonStorage(STORAGE_KEYS.THREADS, state.threads);
-      writeJsonStorage(STORAGE_KEYS.MESSAGES, state.messages);
-      writeJsonStorage(STORAGE_KEYS.SEEN_EVENTS, Array.from(state.seenEventIds).slice(-500));
-      writeJsonStorage(STORAGE_KEYS.SETTINGS, state.settings);
-      if (broadcast && broadcastChannel) {
-        try {
-          broadcastChannel.postMessage({ type: "sync", at: Date.now() });
-        } catch {
-          // Ignore broadcast errors
-        }
-      }
-    }
-
-    if (broadcastChannel) {
-      broadcastChannel.addEventListener("message", () => {
-        const prevIds = new Set(state.messages.map((m) => m.id));
-        state.accounts = readJsonStorage(STORAGE_KEYS.ACCOUNTS, []);
-        state.threads = readJsonStorage(STORAGE_KEYS.THREADS, []);
-        state.messages = readJsonStorage(STORAGE_KEYS.MESSAGES, []);
-        triggerStreamingForNewAssistantMessages(prevIds);
-        render();
-        scrollConversations();
-      });
-    }
-
-    window.addEventListener("storage", (e) => {
-      if (Object.values(STORAGE_KEYS).includes(e.key)) {
-        const prevIds = new Set(state.messages.map((m) => m.id));
-        state.accounts = readJsonStorage(STORAGE_KEYS.ACCOUNTS, []);
-        state.threads = readJsonStorage(STORAGE_KEYS.THREADS, []);
-        state.messages = readJsonStorage(STORAGE_KEYS.MESSAGES, []);
-        triggerStreamingForNewAssistantMessages(prevIds);
-        render();
-        scrollConversations();
-      }
-    });
-
-    // =========================================================================
-    // 4. ZERO-SIGNUP CROSS-DEVICE SYNC VIA NTFY.SH (HTTP + SSE)
-    // =========================================================================
-    async function uploadAttachmentToNtfy(topic, attachment) {
-      const blob = dataUrlToBlob(attachment.dataUrl, attachment.mimeType || "application/octet-stream");
-      const filename = String(attachment.name || "attachment").replace(/[^a-zA-Z0-9._-]/g, "_");
-      const res = await fetch(`${NTFY_ORIGIN}/${encodeURIComponent(topic)}`, {
-        method: "PUT",
-        headers: {
-          Filename: filename
-        },
-        body: blob
-      });
-      if (!res.ok) {
-        throw new Error(`Attachment upload failed (${res.status})`);
-      }
-      const meta = await res.json();
-      const uploadedUrl = meta && meta.attachment && meta.attachment.url ? meta.attachment.url : "";
-      if (!uploadedUrl) {
-        throw new Error("Attachment URL missing in ntfy response");
-      }
-      return {
-        type: attachment.type,
-        mimeType: attachment.mimeType || blob.type,
-        name: filename,
-        size: attachment.size || blob.size,
-        duration: attachment.duration || undefined,
-        url: uploadedUrl
-      };
-    }
-
-    async function publishNtfyEvent(topic, envelope) {
-      const cleanTopic = sanitizeTopic(topic, IN_TOPIC);
-      const outgoing = { ...envelope };
-
-      if (outgoing.id) {
-        state.seenEventIds.add(outgoing.id);
-        persistLocalState(false);
-      }
-
-      // Upload binary attachment via PUT whenever serialized JSON exceeds 3 KB
-      let bodyStr = JSON.stringify(outgoing);
-      if (utf8ByteLength(bodyStr) > INLINE_JSON_LIMIT_BYTES && outgoing.attachment && outgoing.attachment.dataUrl) {
-        try {
-          const remoteAtt = await uploadAttachmentToNtfy(cleanTopic, outgoing.attachment);
-          outgoing.attachment = remoteAtt;
-          bodyStr = JSON.stringify(outgoing);
-        } catch (err) {
-          console.error("Attachment upload error:", err);
-          showToast("Media upload failed — check connection", "burgundy");
-          return false;
-        }
-      }
-
-      try {
-        const res = await fetch(`${NTFY_ORIGIN}/${encodeURIComponent(cleanTopic)}`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "text/plain;charset=utf-8"
-          },
-          body: bodyStr
-        });
-        if (!res.ok) {
-          throw new Error(`ntfy publish HTTP ${res.status}`);
-        }
-        return true;
-      } catch (err) {
-        console.error("ntfy publish error:", err);
-        showToast("Connection interrupted — saved on device", "burgundy");
-        return false;
-      }
-    }
-
-    function applyIncomingEnvelope(envelope, sourceChannel) {
-      if (!envelope || typeof envelope !== "object" || !envelope.kind) return;
-      const evtId = envelope.id;
-      if (evtId && state.seenEventIds.has(evtId)) return;
-      if (evtId) {
-        state.seenEventIds.add(evtId);
-      }
-
-      const now = Number(envelope.createdAt) || Date.now();
-
-      if (envelope.kind === "account_created" && envelope.account) {
-        const incAcc = envelope.account;
-        if (incAcc.id && incAcc.username) {
-          const idx = state.accounts.findIndex((a) => a.id === incAcc.id);
-          if (idx >= 0) {
-            state.accounts[idx] = { ...state.accounts[idx], ...incAcc };
-          } else {
-            state.accounts.unshift({
-              id: incAcc.id,
-              username: incAcc.username,
-              normalizedUsername: normalizeUsername(incAcc.username),
-              createdAt: Number(incAcc.createdAt) || now,
-              lastActiveAt: Number(incAcc.lastActiveAt) || now
-            });
-          }
-          persistLocalState(false);
-          render();
-        }
-        return;
-      }
-
-      if (envelope.kind === "thread_init" && envelope.thread) {
-        const incomingThread = envelope.thread;
-        const idx = state.threads.findIndex((t) => t.id === incomingThread.id);
-        if (idx >= 0) {
-          state.threads[idx] = { ...state.threads[idx], ...incomingThread };
-        } else {
-          state.threads.unshift(incomingThread);
-        }
-        if (incomingThread.accountId && incomingThread.username) {
-          const accIdx = state.accounts.findIndex((a) => a.id === incomingThread.accountId);
-          if (accIdx < 0) {
-            state.accounts.unshift({
-              id: incomingThread.accountId,
-              username: incomingThread.username,
-              normalizedUsername: normalizeUsername(incomingThread.username),
-              createdAt: now,
-              lastActiveAt: now
-            });
-          }
-        }
-        state.threads.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-        persistLocalState(false);
-        render();
-        return;
-      }
-
-      if (envelope.kind === "pulse" && envelope.threadId) {
-        const idx = state.threads.findIndex((t) => t.id === envelope.threadId);
-        if (idx >= 0) {
-          state.threads[idx] = {
-            ...state.threads[idx],
-            thinkingPulse: Boolean(envelope.thinkingPulse)
+          audio.ontimeupdate = () => {
+            if (audio.duration) {
+              slider.value = String(Math.round((audio.currentTime / audio.duration) * 100));
+            }
           };
-          persistLocalState(false);
-          render();
-          scrollConversations();
-        }
-        return;
-      }
-
-      if (envelope.kind === "message" && envelope.threadId) {
-        const msgId = envelope.id || `msg_${now}_${Math.random().toString(36).slice(2, 8)}`;
-        if (state.messages.some((m) => m.id === msgId)) return;
-
-        const role = envelope.role === "assistant" || sourceChannel === "out" ? "assistant" : "user";
-        const newMsg = {
-          id: msgId,
-          threadId: envelope.threadId,
-          role,
-          text: String(envelope.text || ""),
-          createdAt: now
-        };
-        if (envelope.attachment) {
-          newMsg.attachment = envelope.attachment;
-        }
-
-        const prevIds = new Set(state.messages.map((m) => m.id));
-        state.messages.push(newMsg);
-        state.messages.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-
-        const summary = formatAttachmentSummary(newMsg.attachment);
-        const previewLine = summary
-          ? newMsg.text
-            ? `${summary}: ${newMsg.text}`
-            : summary
-          : newMsg.text;
-
-        const tIdx = state.threads.findIndex((t) => t.id === envelope.threadId);
-        if (tIdx >= 0) {
-          const existing = state.threads[tIdx];
-          const isFirst = role === "user" && (existing.title === "New conversation" || !existing.title);
-          state.threads[tIdx] = {
-            ...existing,
-            username: envelope.username || existing.username || "Visitor",
-            title: isFirst ? previewLine.slice(0, 42) : existing.title,
-            lastMessage: previewLine.slice(0, 90),
-            updatedAt: Math.max(existing.updatedAt || 0, now),
-            unreadCount: role === "user" ? (existing.unreadCount || 0) + 1 : 0,
-            thinkingPulse: role === "assistant" ? false : Boolean(existing.thinkingPulse)
+          audio.onended = () => {
+            playBtn.textContent = "▶";
+            slider.value = "0";
           };
+          slider.oninput = () => {
+            if (audio.duration) {
+              audio.currentTime = (Number(slider.value) / 100) * audio.duration;
+            }
+          };
+
+          box.append(playBtn, slider, dur);
+          bubble.appendChild(box);
         } else {
-          state.threads.unshift({
-            id: envelope.threadId,
-            accountId: envelope.accountId || `acc_${envelope.threadId}`,
-            username: envelope.username || "Visitor",
-            title: previewLine.slice(0, 42) || "New conversation",
-            lastMessage: previewLine.slice(0, 90),
-            createdAt: now,
-            updatedAt: now,
-            unreadCount: role === "user" ? 1 : 0,
-            thinkingPulse: false
-          });
+          bubble.textContent = msg.text;
         }
 
-        state.threads.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+        const meta = document.createElement("div");
+        meta.className = "meta";
+        meta.textContent = formatTime(msg.ts) + (isLastUser ? "  Read" : "");
 
-        if (role === "assistant" && Date.now() - now < 25000) {
-          triggerStreamingForNewAssistantMessages(prevIds);
-        } else if (role === "assistant") {
-          state.streamedIds.add(msgId);
-        }
-
-        persistLocalState(false);
-        render();
-        scrollConversations();
-      }
-    }
-
-    function openTopicStream(channelKey, topic) {
-      if (typeof EventSource === "undefined") return;
-      const cleanTopic = sanitizeTopic(topic, channelKey === "in" ? IN_TOPIC : OUT_TOPIC);
-
-      if (channelKey === "in") {
-        if (inReconnectTimer) {
-          clearTimeout(inReconnectTimer);
-          inReconnectTimer = null;
-        }
-        if (inEventSource) {
-          inEventSource.close();
-          inEventSource = null;
-        }
-      } else {
-        if (outReconnectTimer) {
-          clearTimeout(outReconnectTimer);
-          outReconnectTimer = null;
-        }
-        if (outEventSource) {
-          outEventSource.close();
-          outEventSource = null;
-        }
+        row.append(bubble, meta);
+        return row;
       }
 
-      const url = `${NTFY_ORIGIN}/${encodeURIComponent(cleanTopic)}/sse?since=12h`;
-      const es = new EventSource(url);
-      state.sseStatus[channelKey] = "connecting";
-
-      if (channelKey === "in") {
-        inEventSource = es;
-      } else {
-        outEventSource = es;
-      }
-
-      es.onopen = () => {
-        state.sseStatus[channelKey] = "live";
-        updateRelayBadgeDom();
-      };
-
-      es.onmessage = (evt) => {
-        try {
-          const outer = JSON.parse(evt.data);
-          if (!outer || outer.event !== "message" || !outer.message) return;
-          const envelope = JSON.parse(outer.message);
-          applyIncomingEnvelope(envelope, channelKey);
-        } catch {
-          // Ignore companion attachment notification frames
-        }
-      };
-
-      es.onerror = () => {
-        state.sseStatus[channelKey] = "reconnecting";
-        updateRelayBadgeDom();
-        es.close();
-        const timer = setTimeout(() => openTopicStream(channelKey, cleanTopic), 3500);
-        if (channelKey === "in") {
-          inReconnectTimer = timer;
-        } else {
-          outReconnectTimer = timer;
-        }
-      };
-    }
-
-    function connectNtfyStreams() {
-      openTopicStream("in", state.settings.inTopic || IN_TOPIC);
-      openTopicStream("out", state.settings.outTopic || OUT_TOPIC);
-    }
-
-    function updateRelayBadgeDom() {
-      const badge = document.getElementById("relay-status-label");
-      if (!badge) return;
-      const live = state.sseStatus.in === "live" && state.sseStatus.out === "live";
-      badge.textContent = live ? "Live" : "Reconnecting…";
-    }
-
-    // =========================================================================
-    // 5. TOKEN-BY-TOKEN REPLY STREAMING
-    // =========================================================================
-    function triggerStreamingForNewAssistantMessages(previousIds) {
-      state.messages.forEach((msg) => {
-        if (msg.role === "assistant" && !previousIds.has(msg.id) && !state.streamedIds.has(msg.id)) {
-          startTokenStream(msg);
-        }
-      });
-    }
-
-    function startTokenStream(msg) {
-      const fullText = String(msg.text || "");
-      if (!fullText) {
-        state.streamedIds.add(msg.id);
-        return;
-      }
-      const tokens = fullText.match(/\S+\s*/g) || [fullText];
-      let index = 0;
-      state.streamingMap[msg.id] = "";
-
-      const timer = setInterval(() => {
-        index += 1;
-        state.streamingMap[msg.id] = tokens.slice(0, index).join("");
-        const el = document.querySelector(`[data-stream-id="${msg.id}"]`);
-        if (el) {
-          el.innerHTML = `${escapeHtml(state.streamingMap[msg.id])}<span class="stream-caret"></span>`;
-          scrollConversations();
-        }
-        if (index >= tokens.length) {
-          clearInterval(timer);
-          delete state.streamingMap[msg.id];
-          state.streamedIds.add(msg.id);
-          if (el) {
-            el.textContent = fullText;
+      function renderStack(container, scrollBox, email, showTyping) {
+        const list = sortMessages(ensureThread(email));
+        container.innerHTML = "";
+        let lastUserId = null;
+        for (let i = list.length - 1; i >= 0; i--) {
+          if (list[i].sender === "user") {
+            lastUserId = list[i].id;
+            break;
           }
         }
-      }, 34);
-    }
+        list.forEach((m) => container.appendChild(buildMessageElement(m, m.id === lastUserId)));
 
-    // =========================================================================
-    // 6. ACCOUNT, THREAD & MESSAGE OPERATIONS
-    // =========================================================================
-    function upsertLocalAccount(account) {
-      const idx = state.accounts.findIndex((a) => a.id === account.id);
-      if (idx >= 0) {
-        state.accounts[idx] = { ...state.accounts[idx], ...account };
-      } else {
-        state.accounts.unshift(account);
-      }
-      persistLocalState(true);
-    }
-
-    function upsertLocalThread(thread) {
-      const idx = state.threads.findIndex((t) => t.id === thread.id);
-      if (idx >= 0) {
-        state.threads[idx] = { ...state.threads[idx], ...thread };
-      } else {
-        state.threads.unshift(thread);
-      }
-      state.threads.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-      persistLocalState(true);
-    }
-
-    async function createMessage(threadId, role, text, attachment = null) {
-      const now = Date.now();
-      const cleanText = String(text || "").trim();
-      if (!cleanText && !attachment) return;
-
-      const msgId = `msg_${now}_${Math.random().toString(36).slice(2, 8)}`;
-      const msgData = {
-        id: msgId,
-        threadId,
-        role,
-        text: cleanText,
-        createdAt: now
-      };
-      if (attachment) {
-        msgData.attachment = attachment;
-      }
-
-      const prevIds = new Set(state.messages.map((m) => m.id));
-      state.messages.push(msgData);
-      if (role === "assistant") {
-        triggerStreamingForNewAssistantMessages(prevIds);
-      }
-
-      const summary = formatAttachmentSummary(attachment);
-      const previewLine = summary
-        ? cleanText
-          ? `${summary}: ${cleanText}`
-          : summary
-        : cleanText;
-
-      const thread = state.threads.find((t) => t.id === threadId);
-      if (thread) {
-        const isFirstUserMsg = role === "user" && (thread.title === "New conversation" || !thread.title);
-        upsertLocalThread({
-          ...thread,
-          title: isFirstUserMsg ? previewLine.slice(0, 42) : thread.title,
-          lastMessage: previewLine.slice(0, 90),
-          updatedAt: now,
-          unreadCount: role === "user" ? (thread.unreadCount || 0) + 1 : 0,
-          thinkingPulse: role === "assistant" ? false : Boolean(thread.thinkingPulse)
-        });
-      }
-      persistLocalState(true);
-
-      const targetTopic = role === "assistant" ? state.settings.outTopic : state.settings.inTopic;
-      await publishNtfyEvent(targetTopic, {
-        id: msgId,
-        kind: "message",
-        threadId,
-        accountId: thread?.accountId || state.session?.accountId || "",
-        username: thread?.username || state.session?.username || "Visitor",
-        role,
-        text: cleanText,
-        attachment: attachment || undefined,
-        createdAt: now
-      });
-    }
-
-    async function createNewThreadForSession() {
-      if (!state.session) return null;
-      const now = Date.now();
-      const thread = {
-        id: `thr_${now}_${Math.random().toString(36).slice(2, 7)}`,
-        accountId: state.session.accountId,
-        username: state.session.username,
-        title: "New conversation",
-        lastMessage: "Started conversation",
-        createdAt: now,
-        updatedAt: now,
-        unreadCount: 0,
-        thinkingPulse: false
-      };
-      upsertLocalThread(thread);
-      state.activeThreadId = thread.id;
-      publishNtfyEvent(state.settings.inTopic, {
-        id: `evt_thr_${now}_${Math.random().toString(36).slice(2, 7)}`,
-        kind: "thread_init",
-        thread,
-        createdAt: now
-      });
-      return thread;
-    }
-
-    function ensureActiveThreadForSession() {
-      if (!state.session) return;
-      const userThreads = state.threads.filter((t) => t.accountId === state.session.accountId);
-      if (userThreads.length > 0) {
-        if (!state.activeThreadId || !userThreads.some((t) => t.id === state.activeThreadId)) {
-          state.activeThreadId = userThreads[0].id;
+        if (showTyping) {
+          const row = document.createElement("div");
+          row.className = "msg-row ai";
+          const bubble = document.createElement("div");
+          bubble.className = "bubble";
+          bubble.innerHTML = '<div class="typing-dots"><span></span><span></span><span></span></div>';
+          row.appendChild(bubble);
+          container.appendChild(row);
         }
-      }
-    }
 
-    async function handleAuthSubmit(e) {
-      e.preventDefault();
-      const username = state.authForm.username.trim();
-      const keys = state.authForm.keys.map((k) => k.trim());
-      if (!username) {
-        state.authError = "Enter a username to continue.";
-        render();
-        return;
-      }
-      if (keys.some((k) => !k)) {
-        state.authError = "Please enter all 3 security keys.";
-        render();
-        return;
-      }
-      if (new Set(keys).size !== 3) {
-        state.authError = "All 3 security keys must be distinct.";
-        render();
-        return;
+        scrollBox.scrollTop = scrollBox.scrollHeight;
       }
 
-      const norm = normalizeUsername(username);
-      const sig = keySignature(keys[0], keys[1], keys[2]);
-      const now = Date.now();
+      function renderMainChat() {
+        if (!state.currentEmail) return;
+        el("sessionBanner").innerHTML = "Today &middot; Signed in as <span>" + escapeHtml(state.currentEmail) + "</span>";
+        renderStack(el("messageStack"), el("chatScroll"), state.currentEmail, remoteTyping);
+      }
 
-      if (state.authTab === "create") {
-        const existing = state.accounts.find((a) => normalizeUsername(a.username) === norm && a.keySignature);
-        if (existing) {
-          state.authError = "That username is already saved on this device. Switch to Sign In.";
-          render();
+      function renderConsoleInbox() {
+        const inbox = el("consoleInbox");
+        const emails = Array.from(new Set([
+          ...Object.keys(state.accounts),
+          ...Object.keys(state.threads)
+        ]));
+        inbox.innerHTML = "";
+        if (!emails.length) {
+          const empty = document.createElement("div");
+          empty.className = "auth-sub";
+          empty.textContent = "No active sessions yet.";
+          inbox.appendChild(empty);
           return;
         }
-        const account = {
-          id: `acc_${now}_${Math.random().toString(36).slice(2, 7)}`,
-          username,
-          normalizedUsername: norm,
-          keySignature: sig,
-          createdAt: now,
-          lastActiveAt: now
-        };
-        upsertLocalAccount(account);
-        state.session = { accountId: account.id, username: account.username };
-        writeJsonStorage(STORAGE_KEYS.SESSION, state.session);
-        state.authError = "";
-        state.authForm = { username: "", keys: ["", "", ""], showKeys: [false, false, false] };
-
-        // Sync account creation event over ntfy.sh so Web Managing sees it immediately
-        publishNtfyEvent(state.settings.inTopic, {
-          id: `evt_acc_${now}_${Math.random().toString(36).slice(2, 7)}`,
-          kind: "account_created",
-          account: {
-            id: account.id,
-            username: account.username,
-            createdAt: now,
-            lastActiveAt: now
-          },
-          createdAt: now
+        emails.forEach((email) => {
+          const msgs = ensureThread(email);
+          const last = msgs[msgs.length - 1];
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "thread-item";
+          const title = document.createElement("strong");
+          title.textContent = email;
+          const preview = document.createElement("span");
+          preview.textContent = last ? (last.type === "text" ? last.text : "[" + last.type + "]") : "Session unlocked";
+          btn.append(title, preview);
+          btn.onclick = () => {
+            activeThreadEmail = email;
+            el("activeThreadLabel").textContent = email;
+            showConsoleView("thread");
+            renderConsoleThread();
+          };
+          inbox.appendChild(btn);
         });
+      }
 
-        await createNewThreadForSession();
-        render();
-      } else {
-        const account = state.accounts.find((a) => normalizeUsername(a.username) === norm && a.keySignature);
-        if (!account || account.keySignature !== sig) {
-          state.authError = "Username or security keys did not match.";
-          render();
+      function renderConsoleThread() {
+        if (!activeThreadEmail) return;
+        renderStack(el("consoleStack"), el("consoleScroll"), activeThreadEmail, false);
+      }
+
+      function showConsoleView(sub) {
+        consoleSubView = sub;
+        el("consoleLock").classList.toggle("hidden", sub !== "lock");
+        el("consoleInbox").classList.toggle("hidden", sub !== "inbox");
+        el("consoleThread").classList.toggle("hidden", sub !== "thread");
+        el("consoleSettings").classList.toggle("hidden", sub !== "settings");
+        el("consoleBackBtn").textContent = sub === "thread" || sub === "settings" ? "Back" : "Close";
+      }
+
+      function openConsole() {
+        el("consoleView").classList.remove("hidden");
+        if (!consoleUnlocked) {
+          showConsoleView("lock");
+        } else {
+          renderConsoleInbox();
+          showConsoleView("inbox");
+        }
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function renderSavedChips() {
+        const box = el("savedAccounts");
+        box.innerHTML = "";
+        Object.keys(state.accounts).forEach((email) => {
+          const chip = document.createElement("button");
+          chip.type = "button";
+          chip.className = "chip";
+          chip.textContent = email;
+          chip.onclick = () => {
+            state.currentEmail = email;
+            saveState();
+            enterChat();
+          };
+          box.appendChild(chip);
+        });
+      }
+
+      function enterChat() {
+        el("authScreen").classList.add("hidden");
+        el("chatScreen").classList.remove("hidden");
+        renderMainChat();
+      }
+
+      function autoGrow(textarea) {
+        textarea.style.height = "auto";
+        textarea.style.height = Math.min(textarea.scrollHeight, 110) + "px";
+      }
+
+      function sendUserDraft() {
+        const input = el("msgInput");
+        const text = input.value.trim();
+        if (!text || !state.currentEmail) return;
+        input.value = "";
+        autoGrow(input);
+        createMessage({ email: state.currentEmail, sender: "user", type: "text", text });
+      }
+
+      function sendConsoleDraft() {
+        const input = el("consoleInput");
+        const text = input.value.trim();
+        if (!text || !activeThreadEmail) return;
+        input.value = "";
+        autoGrow(input);
+        createMessage({ email: activeThreadEmail, sender: "ai", type: "text", text });
+      }
+
+      function compressAndSendImage(file) {
+        if (!file || !state.currentEmail) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const maxDim = 1024;
+            let { width, height } = img;
+            if (width > maxDim || height > maxDim) {
+              const scale = maxDim / Math.max(width, height);
+              width = Math.round(width * scale);
+              height = Math.round(height * scale);
+            }
+            const canvas = document.createElement("canvas");
+            canvas.width = width;
+            canvas.height = height;
+            canvas.getContext("2d").drawImage(img, 0, 0, width, height);
+            const dataUrl = canvas.toDataURL("image/jpeg", 0.72);
+            createMessage({ email: state.currentEmail, sender: "user", type: "image", media: dataUrl });
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      async function toggleVoiceNote() {
+        const btn = el("micBtn");
+        if (mediaRecorder && mediaRecorder.state === "recording") {
+          mediaRecorder.stop();
+          btn.classList.remove("recording");
           return;
         }
-        upsertLocalAccount({ ...account, lastActiveAt: now });
-        state.session = { accountId: account.id, username: account.username };
-        writeJsonStorage(STORAGE_KEYS.SESSION, state.session);
-        state.authError = "";
-        state.authForm = { username: "", keys: ["", "", ""], showKeys: [false, false, false] };
-        ensureActiveThreadForSession();
-        if (!state.activeThreadId) {
-          await createNewThreadForSession();
-        }
-        render();
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          audioChunks = [];
+          recStart = Date.now();
+          mediaRecorder = new MediaRecorder(stream);
+          mediaRecorder.ondataavailable = (e) => {
+            if (e.data && e.data.size > 0) audioChunks.push(e.data);
+          };
+          mediaRecorder.onstop = () => {
+            stream.getTracks().forEach((t) => t.stop());
+            const duration = Math.max(1, Math.min(30, Math.round((Date.now() - recStart) / 1000)));
+            const blob = new Blob(audioChunks, { type: mediaRecorder.mimeType || "audio/webm" });
+            const reader = new FileReader();
+            reader.onload = () => {
+              createMessage({
+                email: state.currentEmail,
+                sender: "user",
+                type: "audio",
+                media: reader.result,
+                duration
+              });
+            };
+            reader.readAsDataURL(blob);
+          };
+          mediaRecorder.start();
+          btn.classList.add("recording");
+          setTimeout(() => {
+            if (mediaRecorder && mediaRecorder.state === "recording") {
+              mediaRecorder.stop();
+              btn.classList.remove("recording");
+            }
+          }, 30000);
+        } catch (_) {}
       }
-    }
 
-    function signOutVisitor() {
-      state.session = null;
-      state.activeThreadId = null;
-      state.mobileDrawerOpen = false;
-      state.authTab = state.accounts.some((a) => a.keySignature) ? "signin" : "create";
-      state.authError = "";
-      try {
-        localStorage.removeItem(STORAGE_KEYS.SESSION);
-      } catch {
-        // Ignore
-      }
-      render();
-    }
-
-    function saveConsoleSettings(newPasscode, newInTopic, newOutTopic) {
-      const cleanPass = String(newPasscode || "").trim() || "1990";
-      const cleanIn = sanitizeTopic(newInTopic, IN_TOPIC);
-      const cleanOut = sanitizeTopic(newOutTopic, OUT_TOPIC);
-      const topicsChanged = cleanIn !== state.settings.inTopic || cleanOut !== state.settings.outTopic;
-
-      state.settings = {
-        ...state.settings,
-        consolePasscode: cleanPass,
-        inTopic: cleanIn,
-        outTopic: cleanOut,
-        updatedAt: Date.now()
+      // Wire events
+      el("tabSignIn").onclick = () => {
+        authMode = "signin";
+        el("tabSignIn").classList.add("active");
+        el("tabCreate").classList.remove("active");
+        el("authSubmit").textContent = "Sign In";
+        el("authError").textContent = "";
       };
-      state.settingsPassDraft = cleanPass;
-      state.settingsInTopicDraft = cleanIn;
-      state.settingsOutTopicDraft = cleanOut;
-      persistLocalState(true);
 
-      if (topicsChanged) {
-        connectNtfyStreams();
-      }
-      showToast("Settings saved");
-      render();
-    }
-
-    // =========================================================================
-    // 7. VIEWS: IMESSAGE AUTH GATE, CHAT & WEB MANAGING CONSOLE
-    // =========================================================================
-    function renderJayAvatar(sizeClass = "h-10 w-10", textClass = "text-xs") {
-      return `
-        <div class="${sizeClass} rounded-full jay-avatar-ring shrink-0 shadow-sm">
-          <div class="w-full h-full rounded-full bg-white flex items-center justify-center font-bold tracking-tight text-iosInk ${textClass}">
-            J<span class="text-burgundyAccent">//</span>
-          </div>
-        </div>
-      `;
-    }
-
-    function renderMessageAttachment(msg, isOutgoing) {
-      const att = msg.attachment;
-      const src = getAttachmentSrc(att);
-      if (!att || !src) return "";
-
-      if (att.type === "image") {
-        return `
-          <div class="${msg.text ? "mb-2" : ""}">
-            <img
-              src="${escapeHtml(src)}"
-              alt="${escapeHtml(att.name || "Photo")}"
-              data-lightbox-src="${escapeHtml(src)}"
-              class="max-h-64 w-auto max-w-full rounded-2xl object-cover cursor-zoom-in shadow-sm"
-            />
-          </div>
-        `;
-      }
-
-      if (att.type === "audio") {
-        const total = formatDuration(att.duration || 0);
-        return `
-          <div
-            data-audio-card="${escapeHtml(msg.id)}"
-            data-audio-role="${isOutgoing ? "outgoing" : "incoming"}"
-            class="${msg.text ? "mb-2" : ""} rounded-2xl px-3 py-2 flex items-center gap-3 min-w-[215px] sm:min-w-[245px] ${
-              isOutgoing ? "bg-white/15 text-white" : "bg-white/80 text-iosInk border border-black/5"
-            }"
-          >
-            <button
-              type="button"
-              data-play-voice="${escapeHtml(msg.id)}"
-              class="shrink-0 h-11 w-11 rounded-full transition flex items-center justify-center ${
-                isOutgoing
-                  ? "bg-white text-imsgBlue hover:bg-white/90"
-                  : "bg-imsgBlue text-white hover:bg-imsgBlueDark"
-              }"
-              aria-label="Play or pause voice note"
-            >
-              <svg data-icon-play class="w-4 h-4 translate-x-[1px]" fill="currentColor" viewBox="0 0 24 24">
-                <path d="M8 5v14l11-7z" />
-              </svg>
-              <svg data-icon-pause class="hidden w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-                <path d="M6 5h4v14H6zm8 0h4v14h-4z" />
-              </svg>
-            </button>
-            <div class="flex-1 min-w-0">
-              <div class="relative flex items-center gap-[2px] h-6">
-                ${WAVEFORM_BARS.map(
-                  (h) => `<span data-wave-bar class="flex-1 rounded-full transition-colors ${isOutgoing ? "bg-white/40" : "bg-black/20"}" style="height: ${Math.max(24, Math.round(h * 0.9))}%;"></span>`
-                ).join("")}
-                <input
-                  type="range"
-                  min="0"
-                  max="100"
-                  value="0"
-                  data-audio-scrub="${escapeHtml(msg.id)}"
-                  aria-label="Seek voice note"
-                  class="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                />
-              </div>
-              <div class="mt-1 flex items-center justify-between text-[11px] font-medium ${isOutgoing ? "text-white/85" : "text-iosMuted"}">
-                <span>Voice Message</span>
-                <span data-audio-time>0:00 / ${escapeHtml(total)}</span>
-              </div>
-            </div>
-          </div>
-        `;
-      }
-
-      return "";
-    }
-
-    function renderComposerAccessoryBar(target) {
-      const isRecordingHere = state.recording && state.recording.target === target;
-      const att = target === "console" ? state.consoleAttachment : state.visitorAttachment;
-
-      if (isRecordingHere) {
-        return `
-          <div class="mb-2.5 rounded-2xl border border-burgundyAccent/25 bg-burgundyAccent/10 px-3.5 py-2 flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2 min-w-0">
-              <span class="h-2.5 w-2.5 rounded-full bg-burgundyAccent rec-dot shrink-0"></span>
-              <span class="text-xs font-semibold text-iosInk">Recording</span>
-              <span data-rec-timer class="font-mono text-xs font-semibold text-burgundyAccent">${formatDuration(state.recording.elapsed)}</span>
-              <span class="hidden sm:inline font-mono text-[11px] text-iosMuted">/ 0:30</span>
-            </div>
-            <div class="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                data-rec-cancel
-                class="min-h-[36px] rounded-full bg-white px-3 text-xs font-medium text-iosMuted border border-black/10 hover:text-iosInk transition"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                data-rec-stop
-                class="min-h-[36px] rounded-full bg-imsgBlue px-3.5 text-xs font-semibold text-white hover:bg-imsgBlueDark transition"
-              >
-                Attach
-              </button>
-            </div>
-          </div>
-        `;
-      }
-
-      if (!att) return "";
-
-      if (att.type === "image") {
-        return `
-          <div class="mb-2.5 rounded-2xl border border-black/10 bg-iosGrouped px-3 py-2 flex items-center justify-between gap-3">
-            <div class="flex items-center gap-3 min-w-0">
-              <img src="${escapeHtml(getAttachmentSrc(att))}" alt="Selected photo" class="h-11 w-11 rounded-xl object-cover border border-black/10 shrink-0" />
-              <div class="min-w-0">
-                <div class="text-xs font-medium text-iosInk truncate">${escapeHtml(att.name || "Photo.jpg")}</div>
-                <div class="text-[11px] text-iosMuted">${escapeHtml(formatBytes(att.size))}</div>
-              </div>
-            </div>
-            <button
-              type="button"
-              data-clear-attachment="${target}"
-              class="shrink-0 min-h-[36px] rounded-full bg-white border border-black/10 px-3 text-xs font-medium text-iosMuted hover:text-burgundyAccent transition"
-            >
-              Remove
-            </button>
-          </div>
-        `;
-      }
-
-      return `
-        <div class="mb-2.5 rounded-2xl border border-black/10 bg-iosGrouped px-3.5 py-2 flex items-center justify-between gap-3">
-          <div class="flex items-center gap-2.5 min-w-0">
-            <span class="h-2.5 w-2.5 rounded-full bg-goldAccent shrink-0"></span>
-            <span class="text-xs font-medium text-iosInk truncate">Voice Message (${formatDuration(att.duration || 0)})</span>
-            <span class="text-[11px] text-iosMuted shrink-0">${escapeHtml(formatBytes(att.size))}</span>
-          </div>
-          <button
-            type="button"
-            data-clear-attachment="${target}"
-            class="shrink-0 min-h-[36px] rounded-full bg-white border border-black/10 px-3 text-xs font-medium text-iosMuted hover:text-burgundyAccent transition"
-          >
-            Remove
-          </button>
-        </div>
-      `;
-    }
-
-    function renderAuthGate() {
-      const isCreate = state.authTab === "create";
-      const savedAccounts = state.accounts.filter((a) => a.keySignature);
-
-      return `
-        <div class="min-app-dvh bg-iosGrouped flex flex-col justify-between px-4 py-6 safe-top safe-bottom">
-          <div class="flex-1 flex items-center justify-center py-4">
-            <div class="w-full max-w-md rounded-3xl bg-iosCanvas border border-black/[0.06] shadow-[0_12px_40px_rgba(17,17,19,0.06)] p-6 sm:p-8">
-              <div class="flex flex-col items-center text-center mb-6">
-                ${renderJayAvatar("h-16 w-16 mb-3", "text-lg")}
-                <div class="inline-flex items-center gap-1.5">
-                  <h1 class="text-xl font-bold tracking-tight text-iosInk">JAY // AI</h1>
-                  <span class="inline-flex items-center justify-center h-4 w-4 rounded-full bg-goldAccent/15 text-goldAccent" title="Verified">
-                    <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
-                      <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd" />
-                    </svg>
-                  </span>
-                </div>
-                <p class="text-xs text-iosMuted mt-1">Private Messages · 3-Key Verified</p>
-              </div>
-
-              <!-- iOS Segmented Control -->
-              <div class="grid grid-cols-2 rounded-xl bg-iosGrouped p-1 mb-5">
-                <button
-                  type="button"
-                  data-auth-tab="create"
-                  class="min-h-[40px] rounded-lg text-sm font-semibold transition ${
-                    isCreate ? "bg-white text-iosInk shadow-sm" : "text-iosMuted hover:text-iosInk"
-                  }"
-                >
-                  Create Account
-                </button>
-                <button
-                  type="button"
-                  data-auth-tab="signin"
-                  class="min-h-[40px] rounded-lg text-sm font-semibold transition ${
-                    !isCreate ? "bg-white text-iosInk shadow-sm" : "text-iosMuted hover:text-iosInk"
-                  }"
-                >
-                  Sign In
-                </button>
-              </div>
-
-              ${
-                !isCreate && savedAccounts.length > 0
-                  ? `
-                    <div class="mb-4">
-                      <div class="text-[11px] font-semibold uppercase tracking-wider text-iosMuted mb-2">
-                        Saved on this device
-                      </div>
-                      <div class="flex flex-wrap gap-2">
-                        ${savedAccounts
-                          .map((acc) => {
-                            const selected = normalizeUsername(state.authForm.username) === normalizeUsername(acc.username);
-                            return `
-                              <button
-                                type="button"
-                                data-quick-account="${escapeHtml(acc.username)}"
-                                class="min-h-[44px] inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm font-medium transition ${
-                                  selected
-                                    ? "border-imsgBlue bg-imsgBlue/10 text-imsgBlue"
-                                    : "border-black/10 bg-iosGrouped text-iosInk hover:border-black/20"
-                                }"
-                              >
-                                <span class="h-2 w-2 rounded-full bg-goldAccent"></span>
-                                <span>${escapeHtml(acc.username)}</span>
-                              </button>
-                            `;
-                          })
-                          .join("")}
-                      </div>
-                    </div>
-                  `
-                  : ""
-              }
-
-              <form id="auth-form" class="space-y-3.5">
-                <div>
-                  <label for="auth-username" class="block text-xs font-medium text-iosMuted mb-1.5">
-                    Username
-                  </label>
-                  <input
-                    id="auth-username"
-                    type="text"
-                    autocomplete="username"
-                    placeholder="Your name or handle"
-                    value="${escapeHtml(state.authForm.username)}"
-                    class="w-full min-h-[46px] rounded-2xl bg-iosGrouped border border-transparent px-4 py-2.5 text-iosInk placeholder-iosMuted/60 focus:bg-white focus:border-imsgBlue focus:outline-none focus:ring-2 focus:ring-imsgBlue/20 transition"
-                  />
-                </div>
-
-                <div class="space-y-2.5 pt-1">
-                  ${[0, 1, 2]
-                    .map((idx) => {
-                      const shown = state.authForm.showKeys[idx];
-                      return `
-                        <div>
-                          <label for="auth-key-${idx}" class="block text-xs font-medium text-iosMuted mb-1">
-                            Security Key ${idx + 1}
-                          </label>
-                          <div class="relative">
-                            <input
-                              id="auth-key-${idx}"
-                              data-auth-key="${idx}"
-                              type="${shown ? "text" : "password"}"
-                              autocomplete="off"
-                              placeholder="${isCreate ? `Choose distinct Key ${idx + 1}` : `Enter Key ${idx + 1}`}"
-                              value="${escapeHtml(state.authForm.keys[idx])}"
-                              class="w-full min-h-[46px] rounded-2xl bg-iosGrouped border border-transparent pl-4 pr-16 py-2.5 text-iosInk placeholder-iosMuted/60 focus:bg-white focus:border-imsgBlue focus:outline-none focus:ring-2 focus:ring-imsgBlue/20 transition"
-                            />
-                            <button
-                              type="button"
-                              data-toggle-key="${idx}"
-                              class="absolute right-1.5 top-1/2 -translate-y-1/2 min-h-[40px] min-w-[52px] rounded-xl text-xs font-semibold text-imsgBlue hover:bg-imsgBlue/10 transition"
-                            >
-                              ${shown ? "Hide" : "Show"}
-                            </button>
-                          </div>
-                        </div>
-                      `;
-                    })
-                    .join("")}
-                </div>
-
-                ${
-                  state.authError
-                    ? `<div class="rounded-2xl border border-burgundyAccent/25 bg-burgundyAccent/10 px-4 py-3 text-xs font-medium text-burgundyAccent">${escapeHtml(state.authError)}</div>`
-                    : ""
-                }
-
-                <button
-                  type="submit"
-                  class="w-full min-h-[48px] mt-1 rounded-2xl bg-imsgBlue px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-imsgBlueDark active:scale-[0.99] transition"
-                >
-                  ${isCreate ? "Create Account & Start Chat" : "Sign In"}
-                </button>
-              </form>
-
-              <p class="mt-4 text-xs text-iosMuted text-center leading-relaxed">
-                ${
-                  isCreate
-                    ? "Your account stays remembered on this device automatically."
-                    : "Pick a saved account above or enter your username and 3 keys."
-                }
-              </p>
-            </div>
-          </div>
-
-          <footer class="pt-3 text-center">
-            <button
-              type="button"
-              data-open-web-managing
-              class="min-h-[44px] px-4 text-xs font-medium text-iosMuted/80 hover:text-iosInk transition"
-            >
-              Web Managing
-            </button>
-          </footer>
-        </div>
-      `;
-    }
-
-    function renderVisitorChat() {
-      const userThreads = state.threads.filter((t) => t.accountId === state.session.accountId);
-      const activeThread = userThreads.find((t) => t.id === state.activeThreadId) || userThreads[0] || null;
-      const threadMessages = activeThread ? state.messages.filter((m) => m.threadId === activeThread.id) : [];
-      const lastMsg = threadMessages[threadMessages.length - 1];
-      const showTyping = Boolean((activeThread && activeThread.thinkingPulse) || (lastMsg && lastMsg.role === "user"));
-
-      const sidebarContent = `
-        <div class="flex flex-col h-full bg-iosGrouped border-r border-black/[0.08] safe-top safe-bottom">
-          <div class="px-4 py-3 border-b border-black/[0.08] flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2.5 min-w-0">
-              ${renderJayAvatar("h-9 w-9", "text-xs")}
-              <div class="min-w-0">
-                <div class="text-sm font-bold text-iosInk truncate">Messages</div>
-                <div class="text-xs text-iosMuted truncate">${escapeHtml(state.session.username)}</div>
-              </div>
-            </div>
-            <button
-              type="button"
-              data-new-thread
-              class="min-h-[44px] min-w-[44px] rounded-full text-imsgBlue hover:bg-black/5 flex items-center justify-center transition"
-              title="New conversation"
-              aria-label="New conversation"
-            >
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-              </svg>
-            </button>
-          </div>
-
-          <div class="flex-1 overflow-y-auto momentum-scroll p-2.5 space-y-1">
-            ${userThreads
-              .map((t) => {
-                const isSelected = activeThread && t.id === activeThread.id;
-                return `
-                  <button
-                    type="button"
-                    data-select-visitor-thread="${escapeHtml(t.id)}"
-                    class="w-full min-h-[56px] text-left rounded-2xl px-3.5 py-2.5 transition ${
-                      isSelected
-                        ? "bg-imsgBlue text-white shadow-sm"
-                        : "bg-transparent text-iosInk hover:bg-black/[0.05]"
-                    }"
-                  >
-                    <div class="flex items-center justify-between gap-2">
-                      <span class="text-sm font-semibold truncate">${escapeHtml(t.title || "New conversation")}</span>
-                      <span class="text-[11px] shrink-0 ${isSelected ? "text-white/80" : "text-iosMuted"}">${formatRelative(t.updatedAt)}</span>
-                    </div>
-                    <div class="text-xs truncate mt-0.5 ${isSelected ? "text-white/85" : "text-iosMuted"}">${escapeHtml(t.lastMessage || "JAY // AI")}</div>
-                  </button>
-                `;
-              })
-              .join("")}
-          </div>
-
-          <div class="p-3 border-t border-black/[0.08] flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2 min-w-0">
-              <span class="h-2.5 w-2.5 rounded-full bg-goldAccent shrink-0"></span>
-              <span class="text-xs font-semibold text-iosInk truncate">${escapeHtml(state.session.username)}</span>
-            </div>
-            <button
-              type="button"
-              data-sign-out
-              class="min-h-[44px] px-3 rounded-xl text-xs font-semibold text-burgundyAccent hover:bg-burgundyAccent/10 transition shrink-0"
-            >
-              Sign Out
-            </button>
-          </div>
-        </div>
-      `;
-
-      return `
-        <div class="flex app-dvh overflow-hidden bg-iosCanvas">
-          <aside class="hidden md:block w-72 shrink-0">${sidebarContent}</aside>
-
-          ${
-            state.mobileDrawerOpen
-              ? `
-                <div class="fixed inset-0 z-40 md:hidden flex">
-                  <div class="w-80 max-w-[84vw] h-full shadow-2xl">${sidebarContent}</div>
-                  <div data-close-drawer class="flex-1 bg-black/30 backdrop-blur-[2px]"></div>
-                </div>
-              `
-              : ""
-          }
-
-          <main class="flex-1 flex flex-col min-w-0 bg-iosCanvas">
-            <!-- Frosted iMessage Top Header -->
-            <header class="frosted-bar safe-top shrink-0 z-20 px-3 sm:px-5 pb-2.5 border-b border-black/[0.08] flex items-center justify-between gap-2">
-              <div class="min-w-[44px] flex items-center">
-                <button
-                  type="button"
-                  data-open-drawer
-                  class="md:hidden min-h-[44px] min-w-[44px] rounded-full text-imsgBlue hover:bg-black/5 flex items-center justify-center transition"
-                  aria-label="Conversations"
-                >
-                  <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
-                  </svg>
-                </button>
-              </div>
-
-              <div class="flex flex-col items-center justify-center min-w-0">
-                ${renderJayAvatar("h-9 w-9", "text-xs")}
-                <div class="mt-0.5 flex items-center gap-1">
-                  <span class="text-xs font-bold text-iosInk tracking-tight">JAY // AI</span>
-                  <span class="inline-flex items-center justify-center h-3.5 w-3.5 rounded-full bg-goldAccent/20 text-goldAccent">
-                    <svg class="w-2.5 h-2.5" fill="currentColor" viewBox="0 0 20 20">
-                      <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd" />
-                    </svg>
-                  </span>
-                </div>
-              </div>
-
-              <div class="min-w-[44px] flex items-center justify-end">
-                <button
-                  type="button"
-                  data-new-thread
-                  class="min-h-[44px] min-w-[44px] rounded-full text-imsgBlue hover:bg-black/5 flex items-center justify-center transition"
-                  title="New message"
-                  aria-label="New message"
-                >
-                  <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
-                  </svg>
-                </button>
-              </div>
-            </header>
-
-            <!-- Scrollable Message Canvas -->
-            <div data-scroll-pane="visitor" class="flex-1 overflow-y-auto momentum-scroll bg-iosCanvas px-4 sm:px-6 py-4">
-              <div class="mx-auto max-w-2xl space-y-2.5 pb-2">
-                <div class="text-center py-2">
-                  <span class="text-[11px] font-medium text-iosMuted">
-                    Today · Signed in as ${escapeHtml(state.session.username)}
-                  </span>
-                </div>
-
-                ${
-                  threadMessages.length === 0
-                    ? `
-                      <div class="mx-auto max-w-sm my-8 rounded-3xl bg-iosGrouped px-6 py-5 text-center">
-                        <p class="text-sm font-semibold text-iosInk">Say hello to JAY // AI</p>
-                        <p class="text-xs text-iosMuted mt-1 leading-relaxed">
-                          Send a message, photo, or voice note to start your conversation.
-                        </p>
-                      </div>
-                    `
-                    : threadMessages
-                        .map((msg, idx) => {
-                          const isUser = msg.role === "user";
-                          const isStreaming = Object.prototype.hasOwnProperty.call(state.streamingMap, msg.id);
-                          const displayText = isStreaming ? state.streamingMap[msg.id] : msg.text;
-                          const isLastUserMsg =
-                            isUser &&
-                            !threadMessages.slice(idx + 1).some((later) => later.role === "user");
-                          const hasAssistantReplyAfter = threadMessages
-                            .slice(idx + 1)
-                            .some((later) => later.role === "assistant");
-
-                          return `
-                            <div class="flex flex-col ${isUser ? "items-end" : "items-start"}">
-                              <div class="max-w-[82%] sm:max-w-[74%] px-3.5 py-2.5 text-[15px] leading-[1.38] ${
-                                isUser ? "bubble-out mr-1.5" : "bubble-in ml-1.5"
-                              }">
-                                ${renderMessageAttachment(msg, isUser)}
-                                ${
-                                  displayText || isStreaming
-                                    ? `<p class="whitespace-pre-wrap break-words" data-stream-id="${escapeHtml(msg.id)}">${escapeHtml(displayText)}${isStreaming ? '<span class="stream-caret"></span>' : ""}</p>`
-                                    : ""
-                                }
-                              </div>
-                              <div class="mt-1 px-2 text-[11px] text-iosMuted flex items-center gap-1.5">
-                                <span>${formatTime(msg.createdAt)}</span>
-                                ${
-                                  isLastUserMsg
-                                    ? `<span class="font-semibold">${hasAssistantReplyAfter ? "Read" : "Delivered"}</span>`
-                                    : ""
-                                }
-                              </div>
-                            </div>
-                          `;
-                        })
-                        .join("")
-                }
-
-                ${
-                  showTyping
-                    ? `
-                      <div class="flex items-start pt-1">
-                        <div class="bubble-in ml-1.5 px-4 py-3 flex items-center gap-1.5" aria-label="JAY // AI is typing">
-                          <span class="h-2 w-2 rounded-full bg-iosMuted typing-dot-1"></span>
-                          <span class="h-2 w-2 rounded-full bg-iosMuted typing-dot-2"></span>
-                          <span class="h-2 w-2 rounded-full bg-iosMuted typing-dot-3"></span>
-                        </div>
-                      </div>
-                    `
-                    : ""
-                }
-              </div>
-            </div>
-
-            <!-- Frosted iMessage Bottom Composer -->
-            <form id="visitor-composer" class="frosted-bar safe-bottom shrink-0 border-t border-black/[0.08] px-3 sm:px-5 pt-2.5">
-              <div class="mx-auto max-w-2xl">
-                ${renderComposerAccessoryBar("visitor")}
-                <div class="flex items-end gap-1.5 sm:gap-2">
-                  <input id="visitor-image-input" type="file" accept="image/*" class="hidden" />
-                  <button
-                    type="button"
-                    data-pick-image="visitor"
-                    class="shrink-0 min-h-[44px] min-w-[44px] rounded-full bg-iosGrouped text-iosInk/75 hover:bg-black/10 transition flex items-center justify-center"
-                    title="Attach photo"
-                    aria-label="Attach photo"
-                  >
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m7-7H5" />
-                    </svg>
-                  </button>
-
-                  <div class="flex-1 flex items-end rounded-[22px] border border-black/15 bg-white pl-3.5 pr-1.5 py-1 shadow-[0_1px_2px_rgba(0,0,0,0.03)] focus-within:border-imsgBlue/60 transition">
-                    <textarea
-                      id="visitor-input"
-                      rows="1"
-                      placeholder="iMessage"
-                      class="flex-1 resize-none bg-transparent py-1.5 text-iosInk placeholder-iosMuted/65 focus:outline-none max-h-32 leading-snug"
-                    >${escapeHtml(state.visitorDraft)}</textarea>
-
-                    <button
-                      type="button"
-                      data-start-voice="visitor"
-                      class="shrink-0 min-h-[38px] min-w-[38px] rounded-full text-iosMuted hover:text-burgundyAccent transition flex items-center justify-center"
-                      title="Record voice note (max 30s)"
-                      aria-label="Record voice note"
-                    >
-                      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z" />
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8" />
-                      </svg>
-                    </button>
-
-                    <button
-                      type="submit"
-                      class="shrink-0 ml-1 min-h-[38px] min-w-[38px] rounded-full bg-imsgBlue text-white hover:bg-imsgBlueDark active:scale-95 transition flex items-center justify-center"
-                      aria-label="Send message"
-                    >
-                      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 12l7-7 7 7M12 5v14" />
-                      </svg>
-                    </button>
-                  </div>
-                </div>
-
-                <div class="mt-1 flex justify-end">
-                  <button
-                    type="button"
-                    data-open-web-managing
-                    class="min-h-[32px] px-2 text-[11px] font-medium text-iosMuted/75 hover:text-iosInk transition"
-                  >
-                    Web Managing
-                  </button>
-                </div>
-              </div>
-            </form>
-          </main>
-        </div>
-      `;
-    }
-
-    function renderConsoleGate() {
-      return `
-        <div class="min-app-dvh bg-iosGrouped flex items-center justify-center px-4 py-8 safe-top safe-bottom">
-          <div class="w-full max-w-sm rounded-3xl bg-iosCanvas border border-black/[0.06] shadow-[0_12px_40px_rgba(17,17,19,0.06)] p-6">
-            <div class="flex items-center justify-between gap-2 mb-5">
-              <div>
-                <h1 class="text-base font-bold text-iosInk">Web Managing</h1>
-                <p class="text-xs text-iosMuted mt-0.5">Enter passcode to continue</p>
-              </div>
-              <button
-                type="button"
-                data-return-chat
-                class="min-h-[44px] px-3 rounded-full bg-iosGrouped text-xs font-semibold text-imsgBlue hover:bg-black/5 transition"
-              >
-                Back
-              </button>
-            </div>
-            <form id="console-auth-form" class="space-y-3.5">
-              <input
-                id="console-pass-input"
-                type="password"
-                inputmode="numeric"
-                autocomplete="off"
-                placeholder="Passcode"
-                value="${escapeHtml(state.consolePassInput)}"
-                class="w-full min-h-[48px] rounded-2xl bg-iosGrouped px-4 py-3 text-center font-mono font-semibold tracking-[0.3em] text-iosInk placeholder-iosMuted/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-imsgBlue/30"
-              />
-              ${
-                state.consolePassError
-                  ? `<p class="text-xs font-medium text-burgundyAccent text-center">${escapeHtml(state.consolePassError)}</p>`
-                  : ""
-              }
-              <button
-                type="submit"
-                class="w-full min-h-[48px] rounded-2xl bg-imsgBlue px-4 py-3 text-sm font-semibold text-white hover:bg-imsgBlueDark transition"
-              >
-                Unlock
-              </button>
-            </form>
-          </div>
-        </div>
-      `;
-    }
-
-    function renderConsoleWorkspace() {
-      const threads = [...state.threads].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-      const selectedThread = threads.find((t) => t.id === state.selectedThreadId) || threads[0] || null;
-      if (selectedThread && state.selectedThreadId !== selectedThread.id) {
-        state.selectedThreadId = selectedThread.id;
-      }
-      const activeMessages = selectedThread ? state.messages.filter((m) => m.threadId === selectedThread.id) : [];
-      const relayLive = state.sseStatus.in === "live" && state.sseStatus.out === "live";
-
-      const showListOnMobile = state.consoleMobilePane !== "chat" || !selectedThread;
-
-      return `
-        <div class="flex flex-col app-dvh bg-iosCanvas overflow-hidden">
-          <header class="frosted-bar safe-top shrink-0 px-3 sm:px-5 pb-2.5 border-b border-black/[0.08] flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2 min-w-0">
-              ${
-                state.consoleSection === "threads" && !showListOnMobile
-                  ? `
-                    <button
-                      type="button"
-                      data-console-back-list
-                      class="md:hidden min-h-[44px] px-2.5 rounded-full text-imsgBlue font-semibold text-sm flex items-center gap-1 hover:bg-black/5 transition"
-                    >
-                      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
-                      </svg>
-                      <span>Inbox</span>
-                    </button>
-                  `
-                  : `
-                    <span class="h-2.5 w-2.5 rounded-full bg-goldAccent shrink-0"></span>
-                    <span class="text-sm font-bold text-iosInk truncate">Web Managing</span>
-                  `
-              }
-              <span id="relay-status-label" class="hidden sm:inline-block rounded-full bg-iosGrouped px-2.5 py-0.5 text-[11px] font-medium text-iosMuted">
-                ${relayLive ? "Live" : "Reconnecting…"}
-              </span>
-            </div>
-
-            <div class="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                data-console-section="threads"
-                class="min-h-[40px] rounded-full px-3 text-xs font-semibold transition ${
-                  state.consoleSection === "threads"
-                    ? "bg-imsgBlue text-white"
-                    : "bg-iosGrouped text-iosInk hover:bg-black/10"
-                }"
-              >
-                Threads (${threads.length})
-              </button>
-              <button
-                type="button"
-                data-console-section="settings"
-                class="min-h-[40px] rounded-full px-3 text-xs font-semibold transition ${
-                  state.consoleSection === "settings"
-                    ? "bg-imsgBlue text-white"
-                    : "bg-iosGrouped text-iosInk hover:bg-black/10"
-                }"
-              >
-                Settings
-              </button>
-              <button
-                type="button"
-                data-return-chat
-                class="min-h-[40px] rounded-full border border-black/10 bg-white px-3 text-xs font-semibold text-iosInk hover:bg-iosGrouped transition"
-              >
-                Chat
-              </button>
-            </div>
-          </header>
-
-          ${
-            state.consoleSection === "settings"
-              ? `
-                <div class="flex-1 overflow-y-auto momentum-scroll bg-iosGrouped p-4 sm:p-6 safe-bottom">
-                  <div class="mx-auto max-w-lg">
-                    <form id="console-settings-form" class="rounded-3xl bg-white border border-black/[0.06] shadow-sm p-5 sm:p-6 space-y-4">
-                      <h2 class="text-base font-bold text-iosInk">Passcode & Relay Topics</h2>
-                      <div>
-                        <label for="settings-passcode" class="block text-xs font-medium text-iosMuted mb-1.5">
-                          Passcode
-                        </label>
-                        <input
-                          id="settings-passcode"
-                          type="text"
-                          value="${escapeHtml(state.settingsPassDraft)}"
-                          class="w-full min-h-[46px] rounded-2xl bg-iosGrouped px-4 py-2.5 font-mono text-iosInk focus:bg-white focus:outline-none focus:ring-2 focus:ring-imsgBlue/30"
-                        />
-                      </div>
-                      <div>
-                        <label for="settings-in-topic" class="block text-xs font-medium text-iosMuted mb-1.5">
-                          Incoming Topic ID (IN_TOPIC)
-                        </label>
-                        <input
-                          id="settings-in-topic"
-                          type="text"
-                          value="${escapeHtml(state.settingsInTopicDraft)}"
-                          class="w-full min-h-[46px] rounded-2xl bg-iosGrouped px-4 py-2.5 font-mono text-iosInk focus:bg-white focus:outline-none focus:ring-2 focus:ring-imsgBlue/30"
-                        />
-                      </div>
-                      <div>
-                        <label for="settings-out-topic" class="block text-xs font-medium text-iosMuted mb-1.5">
-                          Outgoing Topic ID (OUT_TOPIC)
-                        </label>
-                        <input
-                          id="settings-out-topic"
-                          type="text"
-                          value="${escapeHtml(state.settingsOutTopicDraft)}"
-                          class="w-full min-h-[46px] rounded-2xl bg-iosGrouped px-4 py-2.5 font-mono text-iosInk focus:bg-white focus:outline-none focus:ring-2 focus:ring-imsgBlue/30"
-                        />
-                      </div>
-                      <button
-                        type="submit"
-                        class="w-full min-h-[48px] rounded-2xl bg-imsgBlue px-4 py-3 text-sm font-semibold text-white hover:bg-imsgBlueDark transition"
-                      >
-                        Save Settings
-                      </button>
-                    </form>
-                  </div>
-                </div>
-              `
-              : `
-                <div class="flex-1 flex min-h-0">
-                  <!-- Thread List: full screen on mobile when list pane is active, fixed sidebar on desktop -->
-                  <aside class="${showListOnMobile ? "flex" : "hidden"} md:flex flex-col w-full md:w-80 border-r border-black/[0.08] bg-iosGrouped overflow-y-auto momentum-scroll safe-bottom">
-                    <div class="px-4 py-2.5 border-b border-black/[0.06] text-xs font-semibold text-iosMuted flex items-center justify-between">
-                      <span>Accounts (${state.accounts.length})</span>
-                      <span>Inbox (${threads.length})</span>
-                    </div>
-                    ${
-                      threads.length === 0
-                        ? `<div class="p-6 text-sm text-iosMuted text-center">No active conversations yet.</div>`
-                        : threads
-                            .map((t) => {
-                              const acc = state.accounts.find((a) => a.id === t.accountId);
-                              const active = selectedThread && t.id === selectedThread.id;
-                              return `
-                                <button
-                                  type="button"
-                                  data-console-thread="${escapeHtml(t.id)}"
-                                  class="w-full min-h-[68px] text-left px-4 py-3 border-b border-black/[0.06] transition ${
-                                    active ? "bg-white" : "hover:bg-white/60"
-                                  }"
-                                >
-                                  <div class="flex items-center justify-between gap-2">
-                                    <span class="text-sm font-bold text-iosInk truncate">${escapeHtml(t.username || acc?.username || "Visitor")}</span>
-                                    <div class="flex items-center gap-1.5 shrink-0">
-                                      ${
-                                        t.unreadCount > 0
-                                          ? `<span class="rounded-full bg-imsgBlue px-2 py-0.5 text-[11px] font-bold text-white">${t.unreadCount}</span>`
-                                          : ""
-                                      }
-                                      <span class="text-xs text-iosMuted">${formatRelative(t.updatedAt || acc?.lastActiveAt)}</span>
-                                    </div>
-                                  </div>
-                                  <div class="text-xs text-iosMuted truncate mt-1">${escapeHtml(t.lastMessage || t.title || "")}</div>
-                                </button>
-                              `;
-                            })
-                            .join("")
-                    }
-                  </aside>
-
-                  <!-- Active Thread Conversation -->
-                  <section class="${!showListOnMobile ? "flex" : "hidden"} md:flex flex-1 flex-col min-w-0 min-h-0 bg-iosCanvas">
-                    ${
-                      !selectedThread
-                        ? `<div class="flex-1 flex items-center justify-center text-sm text-iosMuted p-6">Select a conversation to respond.</div>`
-                        : `
-                          <div class="px-4 sm:px-6 py-2.5 border-b border-black/[0.06] bg-iosGrouped/60 flex items-center justify-between gap-2">
-                            <div class="min-w-0">
-                              <div class="text-sm font-bold text-iosInk truncate">${escapeHtml(selectedThread.username)}</div>
-                              <div class="text-xs text-iosMuted truncate">${escapeHtml(selectedThread.title || "Conversation")}</div>
-                            </div>
-                            <button
-                              type="button"
-                              id="toggle-thinking-pulse"
-                              class="shrink-0 min-h-[40px] rounded-full px-3.5 text-xs font-semibold transition ${
-                                selectedThread.thinkingPulse
-                                  ? "bg-goldAccent text-white shadow-sm"
-                                  : "bg-white border border-black/10 text-iosInk hover:bg-iosGrouped"
-                              }"
-                            >
-                              ${selectedThread.thinkingPulse ? "Thinking… On" : "Thinking Pulse"}
-                            </button>
-                          </div>
-
-                          <div data-scroll-pane="console" class="flex-1 overflow-y-auto momentum-scroll px-4 sm:px-6 py-4 space-y-2.5">
-                            ${activeMessages
-                              .map((m) => {
-                                const isIncomingFromVisitor = m.role === "user";
-                                return `
-                                  <div class="flex flex-col ${isIncomingFromVisitor ? "items-start" : "items-end"}">
-                                    <div class="max-w-[82%] px-3.5 py-2.5 text-[15px] leading-[1.38] ${
-                                      isIncomingFromVisitor ? "bubble-in ml-1.5" : "bubble-out mr-1.5"
-                                    }">
-                                      ${renderMessageAttachment(m, !isIncomingFromVisitor)}
-                                      ${m.text ? `<p class="whitespace-pre-wrap break-words">${escapeHtml(m.text)}</p>` : ""}
-                                    </div>
-                                    <div class="mt-1 px-2 text-[11px] text-iosMuted">
-                                      ${isIncomingFromVisitor ? escapeHtml(selectedThread.username) : "JAY // AI"} · ${formatTime(m.createdAt)}
-                                    </div>
-                                  </div>
-                                `;
-                              })
-                              .join("")}
-                          </div>
-
-                          <form id="console-reply-form" class="frosted-bar safe-bottom px-3 sm:px-5 pt-2.5 border-t border-black/[0.08]">
-                            ${renderComposerAccessoryBar("console")}
-                            <div class="flex items-end gap-1.5 sm:gap-2">
-                              <input id="console-image-input" type="file" accept="image/*" class="hidden" />
-                              <button
-                                type="button"
-                                data-pick-image="console"
-                                class="shrink-0 min-h-[44px] min-w-[44px] rounded-full bg-iosGrouped text-iosInk/75 hover:bg-black/10 transition flex items-center justify-center"
-                                title="Attach photo"
-                                aria-label="Attach photo"
-                              >
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m7-7H5" />
-                                </svg>
-                              </button>
-
-                              <div class="flex-1 flex items-end rounded-[22px] border border-black/15 bg-white pl-3.5 pr-1.5 py-1 focus-within:border-imsgBlue/60 transition">
-                                <textarea
-                                  id="console-reply-input"
-                                  rows="1"
-                                  placeholder="Reply as JAY // AI…"
-                                  class="flex-1 resize-none bg-transparent py-1.5 text-iosInk placeholder-iosMuted/65 focus:outline-none max-h-32 leading-snug"
-                                >${escapeHtml(state.consoleDraft)}</textarea>
-
-                                <button
-                                  type="button"
-                                  data-start-voice="console"
-                                  class="shrink-0 min-h-[38px] min-w-[38px] rounded-full text-iosMuted hover:text-burgundyAccent transition flex items-center justify-center"
-                                  title="Record voice note (max 30s)"
-                                  aria-label="Record voice note"
-                                >
-                                  <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z" />
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8" />
-                                  </svg>
-                                </button>
-
-                                <button
-                                  type="submit"
-                                  class="shrink-0 ml-1 min-h-[38px] min-w-[38px] rounded-full bg-imsgBlue text-white hover:bg-imsgBlueDark active:scale-95 transition flex items-center justify-center"
-                                  aria-label="Send reply"
-                                >
-                                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 12l7-7 7 7M12 5v14" />
-                                  </svg>
-                                </button>
-                              </div>
-                            </div>
-                          </form>
-                        `
-                    }
-                  </section>
-                </div>
-              `
-          }
-        </div>
-      `;
-    }
-
-    // =========================================================================
-    // 8. RENDER CYCLE & EVENT BINDING
-    // =========================================================================
-    function scrollConversations() {
-      document.querySelectorAll("[data-scroll-pane]").forEach((el) => {
-        el.scrollTop = el.scrollHeight;
-      });
-    }
-
-    function render() {
-      const root = document.getElementById("app");
-      if (!root) return;
-
-      if (state.route === "console") {
-        root.innerHTML = state.consoleUnlocked ? renderConsoleWorkspace() : renderConsoleGate();
-      } else {
-        root.innerHTML = state.session ? renderVisitorChat() : renderAuthGate();
-      }
-      bindEvents();
-    }
-
-    function bindEvents() {
-      document.querySelectorAll("[data-open-web-managing]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          state.route = "console";
-          state.consolePassError = "";
-          if (window.location.hash !== "#console") {
-            window.history.replaceState(null, "", "#console");
-          }
-          render();
-          document.getElementById("console-pass-input")?.focus();
-        });
-      });
-
-      document.querySelectorAll("[data-return-chat]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          state.route = "visitor";
-          state.consolePassError = "";
-          const cleanUrl = `${window.location.pathname}${window.location.search.replace(/([?&])view=console(&|$)/, (_, p1, p2) => (p2 ? p1 : ""))}`;
-          window.history.replaceState(null, "", cleanUrl || window.location.pathname);
-          render();
-          scrollConversations();
-        });
-      });
-
-      document.querySelectorAll("[data-auth-tab]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          state.authTab = btn.getAttribute("data-auth-tab");
-          state.authError = "";
-          render();
-        });
-      });
-
-      document.querySelectorAll("[data-quick-account]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          state.authForm.username = btn.getAttribute("data-quick-account") || "";
-          state.authError = "";
-          render();
-          document.getElementById("auth-key-0")?.focus();
-        });
-      });
-
-      const userInp = document.getElementById("auth-username");
-      if (userInp) {
-        userInp.addEventListener("input", (e) => {
-          state.authForm.username = e.target.value;
-        });
-      }
-
-      document.querySelectorAll("[data-auth-key]").forEach((inp) => {
-        inp.addEventListener("input", (e) => {
-          const idx = Number(inp.getAttribute("data-auth-key"));
-          state.authForm.keys[idx] = e.target.value;
-        });
-      });
-
-      document.querySelectorAll("[data-toggle-key]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const idx = Number(btn.getAttribute("data-toggle-key"));
-          state.authForm.showKeys[idx] = !state.authForm.showKeys[idx];
-          render();
-        });
-      });
-
-      const authForm = document.getElementById("auth-form");
-      if (authForm) {
-        authForm.addEventListener("submit", handleAuthSubmit);
-      }
-
-      document.querySelectorAll("[data-open-drawer]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          state.mobileDrawerOpen = true;
-          render();
-        });
-      });
-
-      document.querySelectorAll("[data-close-drawer]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          state.mobileDrawerOpen = false;
-          render();
-        });
-      });
-
-      document.querySelectorAll("[data-new-thread]").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          state.mobileDrawerOpen = false;
-          await createNewThreadForSession();
-          render();
-        });
-      });
-
-      document.querySelectorAll("[data-select-visitor-thread]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          state.activeThreadId = btn.getAttribute("data-select-visitor-thread");
-          state.mobileDrawerOpen = false;
-          render();
-          scrollConversations();
-        });
-      });
-
-      document.querySelectorAll("[data-sign-out]").forEach((btn) => {
-        btn.addEventListener("click", signOutVisitor);
-      });
-
-      const visitorInput = document.getElementById("visitor-input");
-      if (visitorInput) {
-        visitorInput.addEventListener("input", (e) => {
-          state.visitorDraft = e.target.value;
-        });
-        visitorInput.addEventListener("keydown", (e) => {
-          if (e.key === "Enter" && !e.shiftKey) {
-            e.preventDefault();
-            visitorInput.closest("form")?.requestSubmit();
-          }
-        });
-      }
-
-      const visitorForm = document.getElementById("visitor-composer");
-      if (visitorForm) {
-        visitorForm.addEventListener("submit", async (e) => {
+      el("tabCreate").onclick = () => {
+        authMode = "create";
+        el("tabCreate").classList.add("active");
+        el("tabSignIn").classList.remove("active");
+        el("authSubmit").textContent = "Create Account";
+        el("authError").textContent = "";
+      };
+
+      el("authForm").onsubmit = (e) => {
+        e.preventDefault();
+        const email = el("authEmail").value.trim().toLowerCase();
+        const keys = [el("authKey1").value.trim(), el("authKey2").value.trim(), el("authKey3").value.trim()];
+        if (!email || keys.some((k) => !k)) return;
+
+        if (authMode === "create") {
+          state.accounts[email] = keys;
+          state.currentEmail = email;
+          ensureThread(email);
+          saveState();
+          renderSavedChips();
+          publishRelay(state.config.inTopic, { kind: "account_created", email, keys, ts: Date.now() });
+          enterChat();
+          return;
+        }
+
+        const stored = state.accounts[email];
+        if (!stored) {
+          state.accounts[email] = keys;
+          state.currentEmail = email;
+          ensureThread(email);
+          saveState();
+          renderSavedChips();
+          publishRelay(state.config.inTopic, { kind: "account_created", email, keys, ts: Date.now() });
+          enterChat();
+          return;
+        }
+
+        const ok = stored.length === 3 && stored.every((v, idx) => v === keys[idx]);
+        if (!ok) {
+          el("authError").textContent = "Keys do not match this account.";
+          return;
+        }
+        el("authError").textContent = "";
+        state.currentEmail = email;
+        saveState();
+        enterChat();
+      };
+
+      el("switchAccountBtn").onclick = () => {
+        renderSavedChips();
+        el("chatScreen").classList.add("hidden");
+        el("authScreen").classList.remove("hidden");
+      };
+
+      el("sendBtn").onclick = sendUserDraft;
+      el("msgInput").addEventListener("input", (e) => autoGrow(e.target));
+      el("msgInput").addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
           e.preventDefault();
-          const text = state.visitorDraft.trim();
-          const attachment = state.visitorAttachment;
-          if (!text && !attachment) return;
-          state.visitorDraft = "";
-          state.visitorAttachment = null;
-          if (!state.activeThreadId) {
-            await createNewThreadForSession();
-          }
-          render();
-          await createMessage(state.activeThreadId, "user", text, attachment);
-          const acc = state.accounts.find((a) => a.id === state.session?.accountId);
-          if (acc) {
-            upsertLocalAccount({ ...acc, lastActiveAt: Date.now() });
-          }
-          scrollConversations();
-        });
-      }
-
-      document.querySelectorAll("[data-pick-image]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const target = btn.getAttribute("data-pick-image");
-          const fileInput = document.getElementById(target === "console" ? "console-image-input" : "visitor-image-input");
-          fileInput?.click();
-        });
-      });
-
-      ["visitor", "console"].forEach((target) => {
-        const fileInput = document.getElementById(target === "console" ? "console-image-input" : "visitor-image-input");
-        if (fileInput) {
-          fileInput.addEventListener("change", async (e) => {
-            const file = e.target.files?.[0];
-            e.target.value = "";
-            if (!file) return;
-            try {
-              const compressed = await compressImageFile(file, 1024, 0.72);
-              if (target === "console") {
-                state.consoleAttachment = compressed;
-              } else {
-                state.visitorAttachment = compressed;
-              }
-              render();
-            } catch (err) {
-              showToast(err.message || "Could not process photo", "burgundy");
-            }
-          });
+          sendUserDraft();
         }
       });
 
-      document.querySelectorAll("[data-clear-attachment]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const target = btn.getAttribute("data-clear-attachment");
-          if (target === "console") {
-            state.consoleAttachment = null;
-          } else {
-            state.visitorAttachment = null;
-          }
-          render();
-        });
-      });
+      el("attachBtn").onclick = () => el("imageInput").click();
+      el("topAttachBtn").onclick = () => el("imageInput").click();
+      el("imageInput").onchange = (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file) compressAndSendImage(file);
+        e.target.value = "";
+      };
 
-      document.querySelectorAll("[data-start-voice]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          startVoiceRecording(btn.getAttribute("data-start-voice"));
-        });
-      });
+      el("micBtn").onclick = toggleVoiceNote;
 
-      document.querySelectorAll("[data-rec-cancel]").forEach((btn) => {
-        btn.addEventListener("click", () => finishVoiceRecording(true));
-      });
+      el("openManageBtn").onclick = openConsole;
+      el("openManageFromAuth").onclick = openConsole;
 
-      document.querySelectorAll("[data-rec-stop]").forEach((btn) => {
-        btn.addEventListener("click", () => finishVoiceRecording(false));
-      });
+      el("consoleBackBtn").onclick = () => {
+        if (consoleSubView === "thread" || consoleSubView === "settings") {
+          renderConsoleInbox();
+          showConsoleView("inbox");
+        } else {
+          el("consoleView").classList.add("hidden");
+        }
+      };
 
-      document.querySelectorAll("[data-lightbox-src]").forEach((img) => {
-        img.addEventListener("click", () => openLightbox(img.getAttribute("data-lightbox-src")));
-      });
+      el("consoleSettingsBtn").onclick = () => {
+        if (!consoleUnlocked) return;
+        el("cfgInTopic").value = state.config.inTopic;
+        el("cfgOutTopic").value = state.config.outTopic;
+        el("cfgPasscode").value = state.config.passcode;
+        showConsoleView("settings");
+      };
 
-      document.querySelectorAll("[data-play-voice]").forEach((btn) => {
-        btn.addEventListener("click", () => toggleVoicePlayback(btn.getAttribute("data-play-voice")));
-      });
+      el("consoleUnlockForm").onsubmit = (e) => {
+        e.preventDefault();
+        if (el("consolePassInput").value.trim() !== state.config.passcode) {
+          el("consoleLockErr").textContent = "Wrong passcode.";
+          return;
+        }
+        el("consoleLockErr").textContent = "";
+        el("consolePassInput").value = "";
+        consoleUnlocked = true;
+        renderConsoleInbox();
+        showConsoleView("inbox");
+      };
 
-      document.querySelectorAll("[data-audio-scrub]").forEach((range) => {
-        range.addEventListener("input", () => {
-          const msgId = range.getAttribute("data-audio-scrub");
-          if (activeAudioEl && activeAudioMsgId === msgId) {
-            const dur = Number.isFinite(activeAudioEl.duration) && activeAudioEl.duration > 0
-              ? activeAudioEl.duration
-              : Number(activeAudioEl.dataset.fallbackDuration) || 0;
-            if (dur > 0) {
-              activeAudioEl.currentTime = (Number(range.value) / 100) * dur;
-            }
-          }
-        });
-      });
+      el("settingsForm").onsubmit = (e) => {
+        e.preventDefault();
+        state.config.inTopic = el("cfgInTopic").value.trim() || DEFAULT_CONFIG.inTopic;
+        state.config.outTopic = el("cfgOutTopic").value.trim() || DEFAULT_CONFIG.outTopic;
+        state.config.passcode = el("cfgPasscode").value.trim() || DEFAULT_CONFIG.passcode;
+        saveState();
+        openStreams();
+        pollNow();
+        renderConsoleInbox();
+        showConsoleView("inbox");
+      };
 
-      const consolePassInp = document.getElementById("console-pass-input");
-      if (consolePassInp) {
-        consolePassInp.addEventListener("input", (e) => {
-          state.consolePassInput = e.target.value;
-        });
-      }
-
-      const consoleAuthForm = document.getElementById("console-auth-form");
-      if (consoleAuthForm) {
-        consoleAuthForm.addEventListener("submit", (e) => {
-          e.preventDefault();
-          const expected = String(state.settings.consolePasscode || "1990").trim();
-          if (state.consolePassInput.trim() === expected) {
-            state.consoleUnlocked = true;
-            state.consolePassInput = "";
-            state.consolePassError = "";
-            render();
-            scrollConversations();
-          } else {
-            state.consolePassError = "Invalid passcode.";
-            render();
-          }
-        });
-      }
-
-      document.querySelectorAll("[data-console-section]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          state.consoleSection = btn.getAttribute("data-console-section") || "threads";
-          render();
-        });
-      });
-
-      document.querySelectorAll("[data-console-back-list]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          state.consoleMobilePane = "list";
-          render();
-        });
-      });
-
-      document.querySelectorAll("[data-console-thread]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const id = btn.getAttribute("data-console-thread");
-          state.selectedThreadId = id;
-          state.consoleMobilePane = "chat";
-          const thr = state.threads.find((t) => t.id === id);
-          if (thr && thr.unreadCount > 0) {
-            upsertLocalThread({ ...thr, unreadCount: 0 });
-          }
-          render();
-          scrollConversations();
-        });
-      });
-
-      const pulseBtn = document.getElementById("toggle-thinking-pulse");
-      if (pulseBtn) {
-        pulseBtn.addEventListener("click", async () => {
-          const thr = state.threads.find((t) => t.id === state.selectedThreadId);
-          if (!thr) return;
-          const nextPulse = !thr.thinkingPulse;
-          upsertLocalThread({ ...thr, thinkingPulse: nextPulse });
-          render();
-          await publishNtfyEvent(state.settings.outTopic, {
-            id: `evt_pulse_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-            kind: "pulse",
-            threadId: thr.id,
-            thinkingPulse: nextPulse,
-            createdAt: Date.now()
+      el("typingToggleBtn").onclick = () => {
+        typingActive = !typingActive;
+        el("typingToggleBtn").classList.toggle("active", typingActive);
+        if (activeThreadEmail) {
+          publishRelay(state.config.outTopic, {
+            kind: "typing",
+            email: activeThreadEmail,
+            active: typingActive,
+            ts: Date.now()
           });
-        });
-      }
+        }
+      };
 
-      const consoleReplyInp = document.getElementById("console-reply-input");
-      if (consoleReplyInp) {
-        consoleReplyInp.addEventListener("input", (e) => {
-          state.consoleDraft = e.target.value;
-        });
-        consoleReplyInp.addEventListener("keydown", (e) => {
-          if (e.key === "Enter" && !e.shiftKey) {
-            e.preventDefault();
-            consoleReplyInp.closest("form")?.requestSubmit();
-          }
-        });
-      }
-
-      const consoleReplyForm = document.getElementById("console-reply-form");
-      if (consoleReplyForm) {
-        consoleReplyForm.addEventListener("submit", async (e) => {
+      el("consoleSendBtn").onclick = sendConsoleDraft;
+      el("consoleInput").addEventListener("input", (e) => autoGrow(e.target));
+      el("consoleInput").addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
           e.preventDefault();
-          const text = state.consoleDraft.trim();
-          const attachment = state.consoleAttachment;
-          if ((!text && !attachment) || !state.selectedThreadId) return;
-          state.consoleDraft = "";
-          state.consoleAttachment = null;
-          render();
-          await createMessage(state.selectedThreadId, "assistant", text, attachment);
-          scrollConversations();
-        });
+          sendConsoleDraft();
+        }
+      });
+
+      el("lightbox").onclick = () => el("lightbox").classList.add("hidden");
+
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) pollNow();
+      });
+      window.addEventListener("focus", pollNow);
+      window.addEventListener("online", pollNow);
+
+      // Initialize
+      renderSavedChips();
+      if (state.currentEmail) {
+        enterChat();
       }
-
-      const settingsForm = document.getElementById("console-settings-form");
-      if (settingsForm) {
-        settingsForm.addEventListener("submit", (e) => {
-          e.preventDefault();
-          const p = document.getElementById("settings-passcode")?.value || "1990";
-          const inT = document.getElementById("settings-in-topic")?.value || IN_TOPIC;
-          const outT = document.getElementById("settings-out-topic")?.value || OUT_TOPIC;
-          saveConsoleSettings(p, inT, outT);
-        });
+      if (location.hash === "#console") {
+        openConsole();
       }
-    }
-
-    window.addEventListener("hashchange", () => {
-      state.route = isConsoleRoute() ? "console" : "visitor";
-      render();
-    });
-
-    document.getElementById("lightbox-close")?.addEventListener("click", closeLightbox);
-    document.getElementById("lightbox-modal")?.addEventListener("click", (e) => {
-      if (e.target.id === "lightbox-modal") closeLightbox();
-    });
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") closeLightbox();
-    });
-
-    // Boot immediately with saved account restoration + live ntfy.sh SSE
-    try {
-      loadLocalState();
-      render();
-      scrollConversations();
-      connectNtfyStreams();
-    } catch (err) {
-      const root = document.getElementById("app");
-      if (root) {
-        root.innerHTML = `<div class="p-6 text-sm text-burgundyAccent">Startup error: ${escapeHtml(err?.message || err)}</div>`;
-      }
-      console.error(err);
-    }
+      openStreams();
+      startPolling();
+    })();
   </script>
 </body>
 </html>
